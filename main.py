@@ -216,15 +216,15 @@ def compile_video(slides: list[Path], out_mp4: Path) -> Path:
 
 
 def upload_to_catbox(file_path: Path) -> str:
-    with open(file_path, "rb") as f:
-        r = requests.post(
-            "https://tmpfiles.org/api/v1/upload",
-            files={"file": ("tiktok_post.mp4", f, "video/mp4")},
-            timeout=120,
-        )
-    r.raise_for_status()
-    page_url = r.json()["data"]["url"]
-    return page_url.replace("https://tmpfiles.org/", "https://tmpfiles.org/dl/", 1)
+  with open(file_path, "rb") as f:
+    r = requests.post(
+        "https://litterbox.catbox.moe/resources/internals/api.php",
+        data={"reqtype": "fileupload", "time": "24h"},
+        files={"fileToUpload": ("tiktok_post.mp4", f, "video/mp4")},
+        timeout=120,
+    )
+  r.raise_for_status()
+  return r.text.strip()
 
 
 def send_to_webhook(video_path: Path, plan: dict):
