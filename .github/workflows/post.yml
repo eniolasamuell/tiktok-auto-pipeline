@@ -2,8 +2,8 @@ name: 10x Daily TikTok Automation
 
 on:
   schedule:
-    # 10:00–19:00 UTC = 11:00 AM–08:00 PM WAT (10 videos/day, 1 per hour)
-    - cron: "0 10,11,12,13,14,15,16,17,18,19 * * *"
+    # 11:00–20:00 UTC = 12:00 PM–09:00 PM WAT (10 videos/day, 1 per hour)
+    - cron: "0 11,12,13,14,15,16,17,18,19,20 * * *"
   workflow_dispatch:
 
 jobs:
