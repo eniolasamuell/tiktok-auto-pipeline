@@ -216,48 +216,19 @@ def compile_video(slides: list[Path], out_mp4: Path) -> Path:
 
 
 def upload_to_catbox(file_path: Path) -> str:
-    headers = {"User-Agent": "curl/8.5.0"}
-
-    # 1. Try 0x0.st (direct link, works great with GitHub Actions & Buffer)
-    try:
-        with open(file_path, "rb") as f:
-            r = requests.post(
-                "https://0x0.st",
-                files={"file": ("tiktok_post.mp4", f, "video/mp4")},
-                headers=headers,
-                timeout=120,
-            )
-        r.raise_for_status()
-        return r.text.strip()
-    except Exception as e:
-        print(f"0x0.st failed: {e}")
-
-    # 2. Fallback: Litterbox (24h direct link)
-    try:
-        with open(file_path, "rb") as f:
-            r = requests.post(
-                "https://litterbox.catbox.moe/resources/internals/api.php",
-                data={"reqtype": "fileupload", "time": "24h"},
-                files={"fileToUpload": ("tiktok_post.mp4", f, "video/mp4")},
-                headers=headers,
-                timeout=120,
-            )
-        r.raise_for_status()
-        return r.text.strip()
-    except Exception as e:
-        print(f"Litterbox failed: {e}")
-
-    # 3. Fallback: Catbox permanent
-    with open(file_path, "rb") as f:
-        r = requests.post(
-            "https://catbox.moe/user/api.php",
-            data={"reqtype": "fileupload"},
-            files={"fileToUpload": ("tiktok_post.mp4", f, "video/mp4")},
-            headers=headers,
-            timeout=120,
-        )
-    r.raise_for_status()
-    return r.text.strip()
+    # Ensure a rolling 'latest' release exists, then upload/overwrite the video
+    subprocess.run(
+        ["gh", "release", "create", "latest", "--title", "Latest Video", "--notes", "Auto-generated"],
+        check=False,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    subprocess.run(
+        ["gh", "release", "upload", "latest", str(file_path), "--clobber"],
+        check=True,
+    )
+    repo = os.environ["GITHUB_REPOSITORY"]
+    return f"https://github.com/{repo}/releases/download/latest/{file_path.name}"
 
 
 def send_to_webhook(video_path: Path, plan: dict):
