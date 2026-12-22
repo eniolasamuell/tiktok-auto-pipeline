@@ -28,44 +28,110 @@ NOW_WAT = datetime.now(WAT)
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-NICHE_POOL = [
-    "Premier League and European Football news, stats, and match facts",
-    "Afrobeats music charts, album milestones, and UK/Nigeria crossover hits",
-    "UK Rap, Grime, Hip-Hop, and Nigerian street-pop cultural facts and stats",
-    "Manchester United, Arsenal, Chelsea, and top football club records",
-    "Rising music genres, streaming records, and producer spotlights in UK & Nigeria",
+# Strict 60% European Football / 20% Global Music / 20% Afrobeats
+CATEGORY_WEIGHTS = [
+    ("european_football", 60),
+    ("global_music", 20),
+    ("afrobeats", 20),
+]
+
+CATEGORY_CONFIG = {
+    "european_football": {
+        "niche": "European Football (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League) positive records, milestones, tactics, and verified match facts",
+        "label": "EUROPEAN FOOTBALL",
+        "bg_style": (
+            "dark European football stadium floodlights at night, sleek glass broadcast aesthetic, "
+            "minimal geometric pitch lines, deep navy blue, slate silver, and crisp royal blue lighting"
+        ),
+        "palettes": [
+            (59, 130, 246),   # Royal Blue
+            (14, 165, 233),   # Sky Cyan
+            (148, 163, 184),  # Broadcast Silver
+            (37, 99, 235),    # Deep Cobalt
+        ],
+    },
+    "global_music": {
+        "niche": "Global Music (Pop, Hip-Hop, R&B, Dance, Electronic) positive chart milestones, streaming records, album history, and verified production facts",
+        "label": "GLOBAL MUSIC",
+        "bg_style": (
+            "minimalist dark recording studio acoustics, sleek abstract soundwaves, subtle brushed steel "
+            "and dark indigo glass textures, cool cyan, electric blue, and deep charcoal lighting"
+        ),
+        "palettes": [
+            (6, 182, 212),    # Studio Cyan
+            (99, 102, 241),   # Deep Indigo
+            (56, 189, 248),   # Ice Blue
+            (148, 163, 184),  # Acoustic Silver
+        ],
+    },
+    "afrobeats": {
+        "niche": "Afrobeats positive music charts, album milestones, streaming records, and UK/Nigeria crossover achievements with verified facts",
+        "label": "AFROBEATS",
+        "bg_style": (
+            "modern dark luxury music lounge aesthetic, smooth rhythmic soundwave bars, deep emerald green, "
+            "midnight teal, and crisp slate blue geometric patterns"
+        ),
+        "palettes": [
+            (16, 185, 129),   # Emerald Green
+            (20, 184, 166),   # Deep Teal
+            (5, 150, 105),    # Forest Emerald
+            (56, 189, 248),   # Crisp Blue
+        ],
+    },
+}
+
+LAYOUT_VARIANTS = [
+    "center_card",
+    "left_broadcast",
+    "bottom_poster",
+    "minimal_split",
+    "top_banner",
 ]
 
 
-def generate_verified_plan(niche: str) -> dict:
+def pick_category() -> str:
+    categories = [c[0] for c in CATEGORY_WEIGHTS]
+    weights = [c[1] for c in CATEGORY_WEIGHTS]
+    return random.choices(categories, weights=weights, k=1)[0]
+
+
+def generate_verified_plan(category: str) -> dict:
+    cfg = CATEGORY_CONFIG[category]
     today_str = NOW_WAT.strftime("%A, %B %d, %Y at %I:%M %p WAT")
     prompt = f"""
-You are a factual sports and music editor creating a 10-slide vertical TikTok video (30 seconds total).
+You are a senior sports and music editor creating a 10-slide vertical TikTok video (30 seconds total).
 Current date/time: {today_str}
-Target audience regions: UK and Nigeria.
-Niche focus for this run: {niche}
+Category: {cfg["label"]}
+Niche focus: {cfg["niche"]}
 
-Pick one fresh, real, authentic, and accurate topic from today or this week (or verified all-time/season records if breaking news is slow). Every single stat, name, score, date, chart position, and claim MUST be 100% factual and verified.
+Pick one fresh, uplifting, authentic, and verified topic. Every single stat, name, score, date, chart position, and claim MUST be 100% factual and accurate. Do NOT guess, exaggerate, or invent any statistic or quote.
 
-Rules:
+STRICT CONTENT, TONE & SAFETY RULES:
+- Family-friendly and suitable for ALL age groups.
+- FACTS ONLY: Every statement must be objective, verifiable, and accurate.
+- NO political content of any kind.
+- NO banter, trolling, insults, rivalries meant to provoke, or hateful content.
+- NO bad news: Avoid tragedies, deaths, serious injuries, scandals, arrests, lawsuits, feuds, controversies, or negative gossip. Focus on achievements, milestones, records, history, and inspiring facts.
+- NO explicit content, NO explicit words, NO profanity, NO slang with vulgar meanings, and NO suggestive captions.
+- NO copyrighted lyrics, NO trademarked logos, NO album covers, NO team crests.
+- NO people's faces or realistic human figures in any image_prompt.
+- NO yellow, orange, or pink colors in any image_prompt. Use ONLY dark navy, black, royal blue, cyan, emerald green, deep teal, indigo, and silver.
 - Exactly 10 slides.
-- NO people's faces or realistic human figures in any image_prompt. Use only abstract dark gradients, stadium lights, soundwaves, vinyl textures, minimal geometric shapes, neon accents, or moody architectural scenes.
-- Keep slide text punchy and fast to read in 3 seconds:
-  - headline: max 5 words
-  - subtext: max 11 words
-- Include a catchy TikTok caption and 6-8 SEO keywords/hashtags targeting UK & Nigeria football/music fans.
+- ALL sentences must be complete, clear, grammatically accurate, and properly punctuated. No cut-off sentences or fragments.
+  - headline: 3 to 5 strong, complete words
+  - subtext: 8 to 14 words forming one complete, accurate sentence ending with proper punctuation.
+- Include a clean, engaging TikTok caption (1-2 complete sentences) and 6-8 relevant hashtags.
 
 Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
 {{
-  "topic": "Exact verified topic title",
-  "caption": "Engaging 1-2 sentence caption",
+  "topic": "Exact verified positive topic title",
+  "caption": "Engaging 1-2 complete family-friendly, factual sentences.",
   "keywords": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5", "#tag6"],
-  "accent_hex": "#3B82F6",
   "slides": [
     {{
       "headline": "SHORT BOLD HOOK",
-      "subtext": "One clear verified fact or line.",
-      "image_prompt": "Dark abstract moody 9:16 background with subtle lighting, NO people, NO text"
+      "subtext": "One complete, accurate, positive, and family-friendly sentence.",
+      "image_prompt": "Minimalist dark background matching the category aesthetic, NO people, NO text, NO yellow/orange/pink"
     }}
   ]
 }}
@@ -73,9 +139,7 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
     resp = client.models.generate_content(
         model="gemini-3.5-flash-lite",
         contents=prompt,
-        config=types.GenerateContentConfig(
-            temperature=0.4,
-        ),
+        config=types.GenerateContentConfig(temperature=0.3),
     )
 
     raw = resp.text.strip()
@@ -91,25 +155,55 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
     return plan
 
 
-def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
-    h = hex_color.lstrip("#")
-    if len(h) != 6:
-        return (59, 130, 246)
-    return (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
-
-
-def render_gradient_bg(accent_rgb: tuple[int, int, int], seed: int) -> Image.Image:
-    base = Image.new("RGB", (WIDTH, HEIGHT), (8, 12, 24))
+def render_gradient_bg(accent_rgb: tuple[int, int, int], seed: int, category: str) -> Image.Image:
+    base = Image.new("RGB", (WIDTH, HEIGHT), (6, 10, 20))
     draw = ImageDraw.Draw(base)
     r, g, b = accent_rgb
+
+    center = 0.25 + (seed % 5) * 0.12
     for y in range(HEIGHT):
         ratio = y / HEIGHT
-        glow = max(0.0, 1.0 - abs(ratio - (0.35 + (seed % 3) * 0.1)) * 2.2)
-        cr = min(255, int(8 + r * 0.25 * glow))
-        cg = min(255, int(12 + g * 0.25 * glow))
-        cb = min(255, int(24 + b * 0.30 * glow))
+        glow = max(0.0, 1.0 - abs(ratio - center) * 1.9)
+        cr = min(255, int(6 + r * 0.28 * glow))
+        cg = min(255, int(10 + g * 0.28 * glow))
+        cb = min(255, int(20 + b * 0.32 * glow))
         draw.line([(0, y), (WIDTH, y)], fill=(cr, cg, cb))
-    return base.convert("RGBA")
+
+    overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+
+    if category == "european_football":
+        for y in range(200, HEIGHT, 240):
+            od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, 14), width=2)
+        od.ellipse([240, 660, 840, 1260], outline=accent_rgb + (35,), width=4)
+        od.line([(0, 960), (WIDTH, 960)], fill=accent_rgb + (28,), width=3)
+    elif category == "afrobeats":
+        for i in range(0, WIDTH, 48):
+            h = 120 + ((i * 7 + seed * 91) % 380)
+            y1 = HEIGHT - h - 180
+            od.rectangle([i + 12, y1, i + 28, HEIGHT - 180], fill=accent_rgb + (30,))
+    else:
+        for rad in range(180, 920, 110):
+            od.ellipse(
+                [540 - rad, 960 - rad, 540 + rad, 960 + rad],
+                outline=accent_rgb + (24,),
+                width=2,
+            )
+
+    return Image.alpha_composite(base.convert("RGBA"), overlay)
+
+
+def load_fonts():
+    try:
+        return (
+            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28),
+            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 78),
+            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 44),
+            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30),
+        )
+    except OSError:
+        f = ImageFont.load_default()
+        return f, f, f, f
 
 
 def build_slide_image(
@@ -117,16 +211,18 @@ def build_slide_image(
     headline: str,
     subtext: str,
     idx: int,
-    accent_hex: str,
-    topic_label: str,
+    category: str,
+    accent_rgb: tuple[int, int, int],
+    layout: str,
 ) -> Path:
+    cfg = CATEGORY_CONFIG[category]
     img_path = OUT_DIR / f"slide_{idx:02d}.png"
-    accent_rgb = hex_to_rgb(accent_hex)
 
     safe_prompt = (
-        f"{image_prompt}. Vertical 9:16 dark aesthetic graphic background, "
-        "deep blue and black tones, high contrast, minimalist, "
-        "NO people, NO human faces, NO silhouettes of people, NO athletes, NO singers, NO text, NO logos, NO watermarks."
+        f"{image_prompt}. {cfg['bg_style']}. "
+        "Vertical 9:16 ultra clean high-resolution editorial background, "
+        "NO yellow, NO orange, NO pink, NO people, NO human faces, NO silhouettes, "
+        "NO text, NO letters, NO numbers, NO logos, NO watermarks, NO copyrighted symbols."
     )
 
     try:
@@ -139,39 +235,75 @@ def build_slide_image(
         img_path.write_bytes(raw_bytes)
         img = Image.open(img_path).convert("RGBA").resize((WIDTH, HEIGHT))
     except Exception:
-        img = render_gradient_bg(accent_rgb, idx)
+        img = render_gradient_bg(accent_rgb, idx, category)
 
-    overlay = Image.new("RGBA", (WIDTH, HEIGHT), (5, 8, 18, 150))
-    img = Image.alpha_composite(img, overlay)
+    scrim = Image.new("RGBA", (WIDTH, HEIGHT), (4, 8, 18, 165))
+    img = Image.alpha_composite(img, scrim)
     draw = ImageDraw.Draw(img)
 
-    try:
-        font_badge = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
-        font_head = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 84)
-        font_sub = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 48)
-        font_counter = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
-    except OSError:
-        font_badge = font_head = font_sub = font_counter = ImageFont.load_default()
+    font_badge, font_head, font_sub, font_counter = load_fonts()
 
-    draw.rectangle([90, 210, 210, 222], fill=accent_rgb + (255,))
-    draw.text((90, 150), f"{idx:02d} / {SLIDE_COUNT:02d}", fill=(200, 210, 225), font=font_counter)
+    draw.text((88, 130), f"{idx:02d} / {SLIDE_COUNT:02d}", fill=(203, 213, 225), font=font_counter)
+    draw.rounded_rectangle([88, 190, 88 + 380, 246], radius=28, fill=accent_rgb + (225,))
+    draw.text((278, 218), cfg["label"], fill=(255, 255, 255), font=font_badge, anchor="mm")
 
-    short_label = topic_label.upper()[:34]
-    draw.text((90, 250), short_label, fill=accent_rgb + (255,), font=font_badge)
+    wrapped_head = "\n".join(textwrap.wrap(headline.upper(), width=14))
+    wrapped_sub = "\n".join(textwrap.wrap(subtext, width=30))
 
-    wrapped_head = "\n".join(textwrap.wrap(headline.upper(), width=15))
-    wrapped_sub = "\n".join(textwrap.wrap(subtext, width=28))
+    if layout == "center_card":
+        card = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        cd = ImageDraw.Draw(card)
+        cd.rounded_rectangle(
+            [72, 620, WIDTH - 72, 1360],
+            radius=36,
+            fill=(10, 16, 30, 210),
+            outline=accent_rgb + (180,),
+            width=3,
+        )
+        img = Image.alpha_composite(img, card)
+        draw = ImageDraw.Draw(img)
+        draw.multiline_text((540, 840), wrapped_head, fill=(255, 255, 255), font=font_head, anchor="mm", align="center", spacing=18)
+        draw.line([(440, 1020), (640, 1020)], fill=accent_rgb + (255,), width=6)
+        draw.multiline_text((540, 1170), wrapped_sub, fill=(226, 232, 240), font=font_sub, anchor="mm", align="center", spacing=16)
 
-    draw.multiline_text(
-        (540, 840), wrapped_head, fill=(255, 255, 255), font=font_head, anchor="mm", align="center", spacing=18
-    )
-    draw.multiline_text(
-        (540, 1140), wrapped_sub, fill=(225, 232, 245), font=font_sub, anchor="mm", align="center", spacing=16
-    )
+    elif layout == "left_broadcast":
+        draw.rectangle([88, 690, 104, 1290], fill=accent_rgb + (255,))
+        draw.multiline_text((140, 740), wrapped_head, fill=(255, 255, 255), font=font_head, align="left", spacing=16)
+        draw.multiline_text((140, 1070), wrapped_sub, fill=(226, 232, 240), font=font_sub, align="left", spacing=16)
 
-    bar_w = int((WIDTH - 180) * (idx / SLIDE_COUNT))
-    draw.rectangle([90, 1740, WIDTH - 90, 1752], fill=(40, 50, 72, 200))
-    draw.rectangle([90, 1740, 90 + bar_w, 1752], fill=accent_rgb + (255,))
+    elif layout == "bottom_poster":
+        card = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        cd = ImageDraw.Draw(card)
+        cd.rectangle([0, 960, WIDTH, 1680], fill=(8, 12, 24, 215))
+        cd.rectangle([0, 960, WIDTH, 968], fill=accent_rgb + (255,))
+        img = Image.alpha_composite(img, card)
+        draw = ImageDraw.Draw(img)
+        draw.multiline_text((90, 1040), wrapped_head, fill=(255, 255, 255), font=font_head, align="left", spacing=16)
+        draw.multiline_text((90, 1340), wrapped_sub, fill=(226, 232, 240), font=font_sub, align="left", spacing=16)
+
+    elif layout == "minimal_split":
+        draw.multiline_text((540, 760), wrapped_head, fill=(255, 255, 255), font=font_head, anchor="mm", align="center", spacing=18)
+        draw.rectangle([200, 980, WIDTH - 200, 988], fill=accent_rgb + (255,))
+        draw.multiline_text((540, 1140), wrapped_sub, fill=(226, 232, 240), font=font_sub, anchor="mm", align="center", spacing=16)
+
+    else:  # top_banner
+        draw.multiline_text((540, 560), wrapped_head, fill=(255, 255, 255), font=font_head, anchor="mm", align="center", spacing=18)
+        card = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+        cd = ImageDraw.Draw(card)
+        cd.rounded_rectangle(
+            [88, 920, WIDTH - 88, 1320],
+            radius=28,
+            fill=(15, 23, 42, 215),
+            outline=accent_rgb + (160,),
+            width=3,
+        )
+        img = Image.alpha_composite(img, card)
+        draw = ImageDraw.Draw(img)
+        draw.multiline_text((540, 1120), wrapped_sub, fill=(241, 245, 249), font=font_sub, anchor="mm", align="center", spacing=18)
+
+    bar_w = int((WIDTH - 176) * (idx / SLIDE_COUNT))
+    draw.rounded_rectangle([88, 1756, WIDTH - 88, 1770], radius=7, fill=(51, 65, 85, 200))
+    draw.rounded_rectangle([88, 1756, 88 + bar_w, 1770], radius=7, fill=accent_rgb + (255,))
 
     img.convert("RGB").save(img_path, format="PNG")
     return img_path
@@ -187,16 +319,35 @@ def pick_audio_track() -> Path | None:
 
 
 def compile_video(slides: list[Path], out_mp4: Path) -> Path:
-    list_file = OUT_DIR / "slides.txt"
-    lines = []
-    for s in slides:
-        lines.append(f"file '{s.resolve()}'")
-        lines.append(f"duration {SLIDE_DURATION}")
-    lines.append(f"file '{slides[-1].resolve()}'")
-    list_file.write_text("\n".join(lines))
-
     audio = pick_audio_track()
     total_sec = SLIDE_COUNT * SLIDE_DURATION
+    fps = 30
+    frames_per_slide = SLIDE_DURATION * fps
+
+    clip_paths = []
+    for i, slide in enumerate(slides):
+        clip_path = OUT_DIR / f"clip_{i:02d}.mp4"
+        vf = (
+            f"zoompan=z='min(zoom+0.0008,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+            f"d={frames_per_slide}:s={WIDTH}x{HEIGHT}:fps={fps},"
+            f"fade=t=in:st=0:d=0.35,"
+            f"fade=t=out:st={SLIDE_DURATION - 0.35}:d=0.35,"
+            f"format=yuv420p"
+        )
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-loop", "1", "-i", str(slide),
+                "-t", str(SLIDE_DURATION),
+                "-vf", vf,
+                "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-r", str(fps),
+                str(clip_path),
+            ],
+            check=True,
+        )
+        clip_paths.append(clip_path)
+
+    list_file = OUT_DIR / "clips.txt"
+    list_file.write_text("\n".join(f"file '{c.resolve()}'" for c in clip_paths))
 
     cmd = ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_file)]
     if audio:
@@ -206,8 +357,7 @@ def compile_video(slides: list[Path], out_mp4: Path) -> Path:
 
     cmd += [
         "-t", str(total_sec),
-        "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "22", "-r", "30",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(fps),
         "-c:a", "aac", "-b:a", "192k", "-shortest",
         str(out_mp4),
     ]
@@ -216,7 +366,6 @@ def compile_video(slides: list[Path], out_mp4: Path) -> Path:
 
 
 def upload_to_catbox(file_path: Path) -> str:
-    # Ensure a rolling 'latest' release exists, then upload/overwrite the video
     subprocess.run(
         ["gh", "release", "create", "latest", "--title", "Latest Video", "--notes", "Auto-generated"],
         check=False,
@@ -254,11 +403,14 @@ def send_to_webhook(video_path: Path, plan: dict):
 
 
 if __name__ == "__main__":
-    niche = random.choice(NICHE_POOL)
-    print(f"[{NOW_WAT.isoformat()}] Selected niche: {niche}")
+    category = pick_category()
+    print(f"[{NOW_WAT.isoformat()}] Selected category: {category}")
 
-    plan = generate_verified_plan(niche)
+    plan = generate_verified_plan(category)
     print(f"Verified topic: {plan['topic']}")
+
+    palettes = CATEGORY_CONFIG[category]["palettes"]
+    random.shuffle(LAYOUT_VARIANTS)
 
     slide_paths = [
         build_slide_image(
@@ -266,8 +418,9 @@ if __name__ == "__main__":
             s["headline"],
             s["subtext"],
             i + 1,
-            plan.get("accent_hex", "#3B82F6"),
-            plan["topic"],
+            category,
+            palettes[i % len(palettes)],
+            LAYOUT_VARIANTS[i % len(LAYOUT_VARIANTS)],
         )
         for i, s in enumerate(plan["slides"])
     ]
