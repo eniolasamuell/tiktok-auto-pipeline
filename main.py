@@ -218,13 +218,12 @@ def compile_video(slides: list[Path], out_mp4: Path) -> Path:
 def upload_to_catbox(file_path: Path) -> str:
   with open(file_path, "rb") as f:
     r = requests.post(
-        "https://litterbox.catbox.moe/resources/internals/api.php",
-        data={"reqtype": "fileupload", "time": "24h"},
-        files={"fileToUpload": ("tiktok_post.mp4", f, "video/mp4")},
+        "https://uguu.se/upload",
+        files={"files[]": ("tiktok_post.mp4", f, "video/mp4")},
         timeout=120,
     )
   r.raise_for_status()
-  return r.text.strip()
+  return r.json()["files"][0]["url"]
 
 
 def send_to_webhook(video_path: Path, plan: dict):
