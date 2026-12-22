@@ -35,47 +35,51 @@ CATEGORY_WEIGHTS = [
     ("afrobeats", 20),
 ]
 
+# Curated color themes: (background_base_rgb, accent_rgb) — NO yellow, orange, or pink
 CATEGORY_CONFIG = {
     "european_football": {
         "niche": "European Football (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League) positive records, milestones, tactics, and verified match facts",
         "label": "EUROPEAN FOOTBALL",
         "bg_style": (
-            "dark European football stadium floodlights at night, sleek glass broadcast aesthetic, "
-            "minimal geometric pitch lines, deep navy blue, slate silver, and crisp royal blue lighting"
+            "European football stadium floodlights at night, sleek glass broadcast aesthetic, "
+            "minimal geometric pitch lines, moody sports atmosphere"
         ),
-        "palettes": [
-            (59, 130, 246),   # Royal Blue
-            (14, 165, 233),   # Sky Cyan
-            (148, 163, 184),  # Broadcast Silver
-            (37, 99, 235),    # Deep Cobalt
+        "themes": [
+            ((8, 14, 28), (59, 130, 246)),    # Midnight Navy + Royal Blue
+            ((10, 18, 30), (14, 165, 233)),   # Deep Slate + Sky Cyan
+            ((12, 16, 26), (148, 163, 184)),  # Charcoal + Broadcast Silver
+            ((6, 20, 28), (45, 212, 191)),    # Dark Petrol + Crisp Teal
+            ((10, 12, 34), (99, 102, 241)),   # Deep Indigo + Soft Indigo
         ],
     },
     "global_music": {
         "niche": "Global Music (Pop, Hip-Hop, R&B, Dance, Electronic) positive chart milestones, streaming records, album history, and verified production facts",
         "label": "GLOBAL MUSIC",
         "bg_style": (
-            "minimalist dark recording studio acoustics, sleek abstract soundwaves, subtle brushed steel "
-            "and dark indigo glass textures, cool cyan, electric blue, and deep charcoal lighting"
+            "modern recording studio acoustics, sleek abstract soundwaves, subtle brushed steel "
+            "and glass textures, calm atmospheric lighting"
         ),
-        "palettes": [
-            (6, 182, 212),    # Studio Cyan
-            (99, 102, 241),   # Deep Indigo
-            (56, 189, 248),   # Ice Blue
-            (148, 163, 184),  # Acoustic Silver
+        "themes": [
+            ((8, 16, 26), (6, 182, 212)),     # Dark Steel + Studio Cyan
+            ((12, 12, 30), (129, 140, 248)),  # Midnight Indigo + Ice Indigo
+            ((10, 15, 24), (56, 189, 248)),   # Graphite + Ice Blue
+            ((14, 16, 22), (203, 213, 225)),  # Matte Charcoal + Acoustic Silver
+            ((6, 18, 22), (20, 184, 166)),    # Deep Ocean + Cool Teal
         ],
     },
     "afrobeats": {
         "niche": "Afrobeats positive music charts, album milestones, streaming records, and UK/Nigeria crossover achievements with verified facts",
         "label": "AFROBEATS",
         "bg_style": (
-            "modern dark luxury music lounge aesthetic, smooth rhythmic soundwave bars, deep emerald green, "
-            "midnight teal, and crisp slate blue geometric patterns"
+            "modern luxury music lounge aesthetic, smooth rhythmic soundwave bars, "
+            "deep atmospheric textures, refined minimal lighting"
         ),
-        "palettes": [
-            (16, 185, 129),   # Emerald Green
-            (20, 184, 166),   # Deep Teal
-            (5, 150, 105),    # Forest Emerald
-            (56, 189, 248),   # Crisp Blue
+        "themes": [
+            ((6, 22, 18), (16, 185, 129)),    # Deep Forest + Emerald Green
+            ((6, 20, 24), (20, 184, 166)),    # Midnight Teal + Bright Teal
+            ((8, 18, 14), (52, 211, 153)),    # Dark Pine + Mint Emerald
+            ((10, 16, 28), (56, 189, 248)),   # Deep Navy + Crisp Blue
+            ((10, 20, 20), (148, 163, 184)),  # Slate Green + Silver
         ],
     },
 }
@@ -117,6 +121,7 @@ STRICT CONTENT, TONE & SAFETY RULES:
 - NO people's faces or realistic human figures in any image_prompt.
 - NO yellow, orange, or pink colors in any image_prompt. Use ONLY dark navy, black, royal blue, cyan, emerald green, deep teal, indigo, and silver.
 - Exactly 10 slides.
+- Each slide's image_prompt must describe a unique background visual tailored specifically to that slide's fact.
 - ALL sentences must be complete, clear, grammatically accurate, and properly punctuated. No cut-off sentences or fragments.
   - headline: 3 to 5 strong, complete words
   - subtext: 8 to 14 words forming one complete, accurate sentence ending with proper punctuation.
@@ -131,7 +136,7 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
     {{
       "headline": "SHORT BOLD HOOK",
       "subtext": "One complete, accurate, positive, and family-friendly sentence.",
-      "image_prompt": "Minimalist dark background matching the category aesthetic, NO people, NO text, NO yellow/orange/pink"
+      "image_prompt": "Specific visual background tailored to this slide's fact, NO people, NO text, NO yellow/orange/pink"
     }}
   ]
 }}
@@ -155,18 +160,24 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
     return plan
 
 
-def render_gradient_bg(accent_rgb: tuple[int, int, int], seed: int, category: str) -> Image.Image:
-    base = Image.new("RGB", (WIDTH, HEIGHT), (6, 10, 20))
+def render_gradient_bg(
+    base_rgb: tuple[int, int, int],
+    accent_rgb: tuple[int, int, int],
+    seed: int,
+    category: str,
+) -> Image.Image:
+    base = Image.new("RGB", (WIDTH, HEIGHT), base_rgb)
     draw = ImageDraw.Draw(base)
+    br, bg, bb = base_rgb
     r, g, b = accent_rgb
 
     center = 0.25 + (seed % 5) * 0.12
     for y in range(HEIGHT):
         ratio = y / HEIGHT
         glow = max(0.0, 1.0 - abs(ratio - center) * 1.9)
-        cr = min(255, int(6 + r * 0.28 * glow))
-        cg = min(255, int(10 + g * 0.28 * glow))
-        cb = min(255, int(20 + b * 0.32 * glow))
+        cr = min(255, int(br + r * 0.30 * glow))
+        cg = min(255, int(bg + g * 0.30 * glow))
+        cb = min(255, int(bb + b * 0.34 * glow))
         draw.line([(0, y), (WIDTH, y)], fill=(cr, cg, cb))
 
     overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
@@ -174,19 +185,19 @@ def render_gradient_bg(accent_rgb: tuple[int, int, int], seed: int, category: st
 
     if category == "european_football":
         for y in range(200, HEIGHT, 240):
-            od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, 14), width=2)
-        od.ellipse([240, 660, 840, 1260], outline=accent_rgb + (35,), width=4)
-        od.line([(0, 960), (WIDTH, 960)], fill=accent_rgb + (28,), width=3)
+            od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, 16), width=2)
+        od.ellipse([240, 660, 840, 1260], outline=accent_rgb + (42,), width=4)
+        od.line([(0, 960), (WIDTH, 960)], fill=accent_rgb + (30,), width=3)
     elif category == "afrobeats":
         for i in range(0, WIDTH, 48):
             h = 120 + ((i * 7 + seed * 91) % 380)
             y1 = HEIGHT - h - 180
-            od.rectangle([i + 12, y1, i + 28, HEIGHT - 180], fill=accent_rgb + (30,))
+            od.rectangle([i + 12, y1, i + 28, HEIGHT - 180], fill=accent_rgb + (34,))
     else:
         for rad in range(180, 920, 110):
             od.ellipse(
                 [540 - rad, 960 - rad, 540 + rad, 960 + rad],
-                outline=accent_rgb + (24,),
+                outline=accent_rgb + (28,),
                 width=2,
             )
 
@@ -198,12 +209,19 @@ def load_fonts():
         return (
             ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28),
             ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 78),
-            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 44),
+            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 46),
             ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30),
         )
     except OSError:
         f = ImageFont.load_default()
         return f, f, f, f
+
+
+def draw_shadow_text(draw: ImageDraw.ImageDraw, xy, text, font, fill, anchor=None, align="center", spacing=18):
+    x, y = xy
+    # Subtle drop shadow for crisp readability
+    draw.multiline_text((x + 4, y + 5), text, fill=(0, 0, 0, 190), font=font, anchor=anchor, align=align, spacing=spacing)
+    draw.multiline_text((x, y), text, fill=fill, font=font, anchor=anchor, align=align, spacing=spacing)
 
 
 def build_slide_image(
@@ -212,6 +230,7 @@ def build_slide_image(
     subtext: str,
     idx: int,
     category: str,
+    base_rgb: tuple[int, int, int],
     accent_rgb: tuple[int, int, int],
     layout: str,
 ) -> Path:
@@ -235,72 +254,76 @@ def build_slide_image(
         img_path.write_bytes(raw_bytes)
         img = Image.open(img_path).convert("RGBA").resize((WIDTH, HEIGHT))
     except Exception:
-        img = render_gradient_bg(accent_rgb, idx, category)
+        img = render_gradient_bg(base_rgb, accent_rgb, idx, category)
 
-    scrim = Image.new("RGBA", (WIDTH, HEIGHT), (4, 8, 18, 165))
+    # Dark overlay tinted subtly with the chosen background color so text stays readable
+    scrim = Image.new("RGBA", (WIDTH, HEIGHT), base_rgb + (175,))
     img = Image.alpha_composite(img, scrim)
     draw = ImageDraw.Draw(img)
 
     font_badge, font_head, font_sub, font_counter = load_fonts()
 
-    draw.text((88, 130), f"{idx:02d} / {SLIDE_COUNT:02d}", fill=(203, 213, 225), font=font_counter)
-    draw.rounded_rectangle([88, 190, 88 + 380, 246], radius=28, fill=accent_rgb + (225,))
-    draw.text((278, 218), cfg["label"], fill=(255, 255, 255), font=font_badge, anchor="mm")
+    # Header: slide counter + decorated category pill
+    draw_shadow_text(draw, (88, 130), f"{idx:02d} / {SLIDE_COUNT:02d}", font_counter, (226, 232, 240), align="left", spacing=0)
+    draw.rounded_rectangle([88, 190, 88 + 390, 248], radius=29, fill=accent_rgb + (235,))
+    draw.text((283, 219), cfg["label"], fill=(255, 255, 255), font=font_badge, anchor="mm")
 
     wrapped_head = "\n".join(textwrap.wrap(headline.upper(), width=14))
-    wrapped_sub = "\n".join(textwrap.wrap(subtext, width=30))
+    wrapped_sub = "\n".join(textwrap.wrap(subtext, width=28))
 
     if layout == "center_card":
         card = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
         cd = ImageDraw.Draw(card)
         cd.rounded_rectangle(
-            [72, 620, WIDTH - 72, 1360],
+            [72, 610, WIDTH - 72, 1370],
             radius=36,
-            fill=(10, 16, 30, 210),
-            outline=accent_rgb + (180,),
-            width=3,
+            fill=base_rgb + (215,),
+            outline=accent_rgb + (200,),
+            width=4,
         )
         img = Image.alpha_composite(img, card)
         draw = ImageDraw.Draw(img)
-        draw.multiline_text((540, 840), wrapped_head, fill=(255, 255, 255), font=font_head, anchor="mm", align="center", spacing=18)
-        draw.line([(440, 1020), (640, 1020)], fill=accent_rgb + (255,), width=6)
-        draw.multiline_text((540, 1170), wrapped_sub, fill=(226, 232, 240), font=font_sub, anchor="mm", align="center", spacing=16)
+        draw_shadow_text(draw, (540, 835), wrapped_head, font_head, (255, 255, 255), anchor="mm", align="center", spacing=18)
+        draw.rounded_rectangle([420, 1015, 660, 1025], radius=5, fill=accent_rgb + (255,))
+        draw_shadow_text(draw, (540, 1175), wrapped_sub, font_sub, (241, 245, 249), anchor="mm", align="center", spacing=18)
 
     elif layout == "left_broadcast":
-        draw.rectangle([88, 690, 104, 1290], fill=accent_rgb + (255,))
-        draw.multiline_text((140, 740), wrapped_head, fill=(255, 255, 255), font=font_head, align="left", spacing=16)
-        draw.multiline_text((140, 1070), wrapped_sub, fill=(226, 232, 240), font=font_sub, align="left", spacing=16)
+        draw.rounded_rectangle([88, 680, 106, 1300], radius=9, fill=accent_rgb + (255,))
+        draw_shadow_text(draw, (142, 725), wrapped_head, font_head, (255, 255, 255), align="left", spacing=16)
+        draw.line([(142, 1030), (360, 1030)], fill=accent_rgb + (255,), width=5)
+        draw_shadow_text(draw, (142, 1065), wrapped_sub, font_sub, (241, 245, 249), align="left", spacing=18)
 
     elif layout == "bottom_poster":
         card = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
         cd = ImageDraw.Draw(card)
-        cd.rectangle([0, 960, WIDTH, 1680], fill=(8, 12, 24, 215))
-        cd.rectangle([0, 960, WIDTH, 968], fill=accent_rgb + (255,))
+        cd.rectangle([0, 950, WIDTH, 1680], fill=base_rgb + (220,))
+        cd.rectangle([0, 950, WIDTH, 960], fill=accent_rgb + (255,))
         img = Image.alpha_composite(img, card)
         draw = ImageDraw.Draw(img)
-        draw.multiline_text((90, 1040), wrapped_head, fill=(255, 255, 255), font=font_head, align="left", spacing=16)
-        draw.multiline_text((90, 1340), wrapped_sub, fill=(226, 232, 240), font=font_sub, align="left", spacing=16)
+        draw_shadow_text(draw, (90, 1030), wrapped_head, font_head, (255, 255, 255), align="left", spacing=16)
+        draw_shadow_text(draw, (90, 1335), wrapped_sub, font_sub, (241, 245, 249), align="left", spacing=18)
 
     elif layout == "minimal_split":
-        draw.multiline_text((540, 760), wrapped_head, fill=(255, 255, 255), font=font_head, anchor="mm", align="center", spacing=18)
-        draw.rectangle([200, 980, WIDTH - 200, 988], fill=accent_rgb + (255,))
-        draw.multiline_text((540, 1140), wrapped_sub, fill=(226, 232, 240), font=font_sub, anchor="mm", align="center", spacing=16)
+        draw_shadow_text(draw, (540, 755), wrapped_head, font_head, (255, 255, 255), anchor="mm", align="center", spacing=18)
+        draw.rounded_rectangle([190, 975, WIDTH - 190, 985], radius=5, fill=accent_rgb + (255,))
+        draw_shadow_text(draw, (540, 1145), wrapped_sub, font_sub, (241, 245, 249), anchor="mm", align="center", spacing=18)
 
     else:  # top_banner
-        draw.multiline_text((540, 560), wrapped_head, fill=(255, 255, 255), font=font_head, anchor="mm", align="center", spacing=18)
+        draw_shadow_text(draw, (540, 560), wrapped_head, font_head, (255, 255, 255), anchor="mm", align="center", spacing=18)
         card = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
         cd = ImageDraw.Draw(card)
         cd.rounded_rectangle(
-            [88, 920, WIDTH - 88, 1320],
+            [88, 910, WIDTH - 88, 1330],
             radius=28,
-            fill=(15, 23, 42, 215),
-            outline=accent_rgb + (160,),
-            width=3,
+            fill=base_rgb + (220,),
+            outline=accent_rgb + (185,),
+            width=4,
         )
         img = Image.alpha_composite(img, card)
         draw = ImageDraw.Draw(img)
-        draw.multiline_text((540, 1120), wrapped_sub, fill=(241, 245, 249), font=font_sub, anchor="mm", align="center", spacing=18)
+        draw_shadow_text(draw, (540, 1120), wrapped_sub, font_sub, (241, 245, 249), anchor="mm", align="center", spacing=18)
 
+    # Bottom progress bar
     bar_w = int((WIDTH - 176) * (idx / SLIDE_COUNT))
     draw.rounded_rectangle([88, 1756, WIDTH - 88, 1770], radius=7, fill=(51, 65, 85, 200))
     draw.rounded_rectangle([88, 1756, 88 + bar_w, 1770], radius=7, fill=accent_rgb + (255,))
@@ -322,16 +345,16 @@ def compile_video(slides: list[Path], out_mp4: Path) -> Path:
     audio = pick_audio_track()
     total_sec = SLIDE_COUNT * SLIDE_DURATION
     fps = 30
-    frames_per_slide = SLIDE_DURATION * fps
 
+    # Simple, clean fade-in/fade-out transitions only (no complex effects or zoom)
     clip_paths = []
     for i, slide in enumerate(slides):
         clip_path = OUT_DIR / f"clip_{i:02d}.mp4"
         vf = (
-            f"zoompan=z='min(zoom+0.0008,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-            f"d={frames_per_slide}:s={WIDTH}x{HEIGHT}:fps={fps},"
-            f"fade=t=in:st=0:d=0.35,"
-            f"fade=t=out:st={SLIDE_DURATION - 0.35}:d=0.35,"
+            f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,"
+            f"pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2,"
+            f"fade=t=in:st=0:d=0.3,"
+            f"fade=t=out:st={SLIDE_DURATION - 0.3}:d=0.3,"
             f"format=yuv420p"
         )
         subprocess.run(
@@ -409,21 +432,26 @@ if __name__ == "__main__":
     plan = generate_verified_plan(category)
     print(f"Verified topic: {plan['topic']}")
 
-    palettes = CATEGORY_CONFIG[category]["palettes"]
+    # Pick a random (background, accent) theme for this post so posts vary in color
+    themes = CATEGORY_CONFIG[category]["themes"].copy()
+    random.shuffle(themes)
     random.shuffle(LAYOUT_VARIANTS)
 
-    slide_paths = [
-        build_slide_image(
-            s["image_prompt"],
-            s["headline"],
-            s["subtext"],
-            i + 1,
-            category,
-            palettes[i % len(palettes)],
-            LAYOUT_VARIANTS[i % len(LAYOUT_VARIANTS)],
+    slide_paths = []
+    for i, s in enumerate(plan["slides"]):
+        base_rgb, accent_rgb = themes[i % len(themes)]
+        slide_paths.append(
+            build_slide_image(
+                s["image_prompt"],
+                s["headline"],
+                s["subtext"],
+                i + 1,
+                category,
+                base_rgb,
+                accent_rgb,
+                LAYOUT_VARIANTS[i % len(LAYOUT_VARIANTS)],
+            )
         )
-        for i, s in enumerate(plan["slides"])
-    ]
 
     output_mp4 = OUT_DIR / "final_tiktok.mp4"
     compile_video(slide_paths, output_mp4)
