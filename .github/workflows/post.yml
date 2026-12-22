@@ -1,1 +1,31 @@
+name: 10x Daily TikTok Automation
 
+on:
+  schedule:
+    # 07:00–16:00 UTC = 08:00 AM–05:00 PM WAT (10 videos/day, 1 per hour)
+    - cron: "0 7,8,9,10,11,12,13,14,15,16 * * *"
+  workflow_dispatch:
+
+jobs:
+  generate-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt
+
+      - name: Run automation
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          POST_WEBHOOK_URL: ${{ secrets.POST_WEBHOOK_URL }}
+        run: python main.py
