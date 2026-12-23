@@ -49,6 +49,12 @@ CATEGORY_WEIGHTS = [
     ("afrobeats", 20),
 ]
 
+MUSIC_MODES = [
+    "artists_to_listen",
+    "top_trending_songs",
+    "music_trivia",
+]
+
 # Shared cross-topic layout pool so EVERY category can vary its design style
 SHARED_LAYOUTS = [
     "diagonal_vs_split",
@@ -60,7 +66,7 @@ SHARED_LAYOUTS = [
 
 CATEGORY_CONFIG = {
     "european_football": {
-        "niche": "European Football (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League) positive records, milestones, tactics, head-to-head comparisons, and verified match facts",
+        "niche": "European Football (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League) positive records, tactics, head-to-head comparisons, and verified match facts",
         "label": "EUROPEAN FOOTBALL",
         "bg_style": (
             "artistic luxury editorial texture, dark marble veining, architectural stadium glass, "
@@ -75,7 +81,7 @@ CATEGORY_CONFIG = {
         ],
     },
     "global_music": {
-        "niche": "Global Music (Pop, Hip-Hop, R&B, Dance, Electronic) positive chart milestones, streaming records, album history, and verified production facts",
+        "niche": "Global Music (Pop, Hip-Hop, R&B, Dance, Electronic) artists you should listen to, top trending songs, and artist stage-name letter trivia",
         "label": "GLOBAL MUSIC",
         "bg_style": (
             "fine art acoustic luxury texture, dark brushed aluminum, frosted smoked glass, "
@@ -90,7 +96,7 @@ CATEGORY_CONFIG = {
         ],
     },
     "afrobeats": {
-        "niche": "Afrobeats positive music charts, album milestones, streaming records, and UK/Nigeria crossover achievements with verified facts",
+        "niche": "Afrobeats artists you should listen to, top trending songs, and artist stage-name letter trivia",
         "label": "AFROBEATS",
         "bg_style": (
             "luxury contemporary art texture, dark emerald marble, woven silk shadow relief, "
@@ -265,18 +271,20 @@ def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def pick_category() -> tuple[str, bool, bool]:
-    """Returns (category, is_weekend_results, is_this_or_that).
+def pick_category() -> tuple[str, bool, bool, str | None]:
+    """Returns (category, is_weekend_results, is_this_or_that, music_mode).
     - Mondays: strictly European Football Weekend Match Results.
     - Tue-Sun: 50% Football (of which 25% is 'This or That'), 30% Global Music, 20% Afrobeats.
+    - Music modes: artists_to_listen, top_trending_songs, or music_trivia (NO milestone content).
     """
     if IS_MONDAY:
-        return "european_football", True, False
+        return "european_football", True, False, None
     categories = [c[0] for c in CATEGORY_WEIGHTS]
     weights = [c[1] for c in CATEGORY_WEIGHTS]
     category = random.choices(categories, weights=weights, k=1)[0]
     is_this_or_that = (category == "european_football" and random.random() < 0.25)
-    return category, False, is_this_or_that
+    music_mode = random.choice(MUSIC_MODES) if category in ("global_music", "afrobeats") else None
+    return category, False, is_this_or_that, music_mode
 
 
 def _call_openai_compat(url: str, api_key: str, model: str, prompt: str) -> str:
@@ -301,6 +309,7 @@ def generate_verified_plan(
     category: str,
     is_weekend_results: bool = False,
     is_this_or_that: bool = False,
+    music_mode: str | None = None,
 ) -> dict:
     cfg = CATEGORY_CONFIG[category]
     today_str = NOW_WAT.strftime("%A, %B %d, %Y at %I:%M %p WAT")
@@ -310,9 +319,9 @@ def generate_verified_plan(
             "SPECIAL MONDAY EDITION — THOROUGH RESEARCH REQUIRED: Create a 'TOP EUROPE WEEKEND MATCH RESULTS' "
             "recap covering the actual matches played over the just-ended weekend across the Premier League, "
             "La Liga, Serie A, Bundesliga, and Ligue 1. Double-check every club pairing and final scoreline "
-            "before including it so every single result is 100% factual and verified. Do NOT guess or invent "
-            "any fixture or score. Format each content slide's bars list with 3 to 5 match entries where "
-            "label='HOME VS AWAY' (short club names) and value='2 - 1'."
+            "using reputable official sources before including it. Do NOT guess or invent any fixture or score. "
+            "Format each content slide's bars list with 3 to 5 match entries where label='HOME VS AWAY' (short club names) "
+            "and value='2 - 1'."
         )
     elif is_this_or_that:
         special_instruction = (
@@ -328,10 +337,39 @@ def generate_verified_plan(
             "item 0 = Player A (label = exact spelled footballer name, e.g., 'KYLIAN MBAPPE'; value = short verified stat like '300+ GOALS'), "
             "item 1 = Player B (label = exact spelled footballer name, e.g., 'ERLING HAALAND'; value = short verified stat like '250+ GOALS')."
         )
+    elif music_mode == "artists_to_listen":
+        special_instruction = (
+            "MUSIC EDITION — ARTISTS YOU SHOULD LISTEN TO (NO MILESTONES):\n"
+            "- Slide 1 (TITLE SLIDE): Headline introducing 5 artists you should listen to (e.g., 'ARTISTS TO LISTEN TO').\n"
+            "- Slides 2 to 6: Spotlight 5 distinct, reputable, real artists from this category (one per slide). "
+            "Do NOT cover milestones, streaming records, or chart history. Focus purely on who they are, their sound/style, "
+            "and a notable song to start with.\n"
+            "- Verify every artist name spelling and song title from reputable music sources."
+        )
+    elif music_mode == "top_trending_songs":
+        special_instruction = (
+            "MUSIC EDITION — TOP TRENDING SONGS (NO MILESTONES):\n"
+            "- Slide 1 (TITLE SLIDE): Headline introducing the top trending songs right now.\n"
+            "- Slides 2 to 6: Spotlight 5 currently trending, verified real songs in this category (one per slide) "
+            "with exact song title, exact artist stage name, and a short clear description of the track.\n"
+            "- Do NOT cover career milestones. Verify every title and artist spelling from reputable music sources."
+        )
+    elif music_mode == "music_trivia":
+        special_instruction = (
+            "MUSIC TRIVIA EDITION — ARTIST STAGE NAME LETTER CHALLENGE (NO MILESTONES):\n"
+            "- Slide 1 (TITLE SLIDE): headline='MUSIC TRIVIA' and subtext='Name an artist starting with the letter shown.'.\n"
+            "- Slides 2 and 3 (Round 1): Slide 2 MUST be the QUESTION slide asking to name an artist whose stage name "
+            "starts with a specific letter (e.g., headline='STARTS WITH B', hero_stat='B', subtext='Name an artist whose stage name starts with B.'). "
+            "Slide 3 MUST immediately reveal the ANSWER (e.g., headline='ANSWER: BURNA BOY', hero_stat='BURNA BOY', subtext='One short verified fact about the artist.').\n"
+            "- Slides 4 and 5 (Round 2): Slide 4 MUST be the QUESTION slide for a DIFFERENT letter (e.g., 'S'). "
+            "Slide 5 MUST immediately reveal the ANSWER on the next slide.\n"
+            "- Slide 6 (Bonus Round / Wrap before closing): Give one final bonus letter prompt or quick recap (e.g., headline='BONUS: LETTER T', hero_stat='T', subtext='Drop an artist starting with T in the comments.').\n"
+            "- Every answer MUST be a real, widely known artist whose stage name starts with that exact letter and is spelled 100% accurately."
+        )
     else:
         special_instruction = (
-            "Pick one fresh, uplifting, authentic, and thoroughly researched topic. Include variety—milestones, "
-            "records, timelines, countdowns, or curated lists."
+            "Pick one fresh, uplifting, authentic, and thoroughly researched football topic (records, tactics, "
+            "timelines, countdowns, or curated lists)."
         )
 
     prompt = f"""
@@ -342,15 +380,16 @@ Niche focus: {cfg["niche"]}
 
 {special_instruction}
 
-RESEARCH, CLARITY & ACCURACY STANDARD:
-- Thoroughly research the topic before writing. Every single stat, name, score, date, chart position, and claim MUST be 100% factual and verified.
+RESEARCH, REPUTABLE SOURCES & ACCURACY STANDARD:
+- Use information from REPUTABLE, authoritative sources ONLY (official leagues, major music charts, established publications).
+- Every single stat, name, score, date, song title, and claim MUST be 100% factual and verified.
 - Verify every proper name and spelling twice before outputting.
 - Write clearly, naturally, and concisely so any viewer understands the point immediately on a 5-second slide.
 - Do NOT guess, exaggerate, or invent any statistic or quote.
 
 SLIDE STRUCTURE (EXACTLY 7 SLIDES):
-- Slide 1 (TITLE SLIDE): {"headline MUST be 'THIS OR THAT'" if is_this_or_that else "A punchy, curiosity-driven cover headline introducing the topic"} and a short 1-sentence subtitle.
-- Slides 2 to 6 (CONTENT SLIDES): 5 distinct, well-written, verified facts, milestones, footballer vs footballer matchups, or match results.
+- Slide 1 (TITLE SLIDE): {"headline MUST be 'THIS OR THAT'" if is_this_or_that else ("headline MUST be 'MUSIC TRIVIA'" if music_mode == "music_trivia" else "A punchy, curiosity-driven cover headline introducing the topic")} and a short 1-sentence subtitle.
+- Slides 2 to 6 (CONTENT SLIDES): Follow the exact instructions above.
 - Slide 7 (CLOSING SLIDE): Use headline="THANKS FOR WATCHING" and subtext="Follow for more.".
 
 STRICT CONTENT, TONE & SAFETY RULES:
@@ -358,7 +397,7 @@ STRICT CONTENT, TONE & SAFETY RULES:
 - FACTS ONLY: Every statement must be objective, verifiable, and accurate.
 - NEUTRALITY: Stay 100% neutral. Never favor one single club, league, player, or artist. Rotate subjects broadly across the video.
 - NO BAD NEWS OR CRITICISM: Never bad-mouth, criticize, mock, or compare players, clubs, or artists negatively. Avoid injuries, losses, bans, tragedies, deaths, scandals, arrests, lawsuits, feuds, controversies, or negative gossip.
-- NO SOURCE ATTRIBUTION: Do NOT include data source names (e.g., no "Data:", "Source:", "Opta", "Spotify", "Kworb", etc.) anywhere in headlines, subtext, or labels.
+- NO SOURCE ATTRIBUTION ON SLIDES: Do NOT include data source names (e.g., no "Data:", "Source:", "Opta", "Spotify", "Kworb", etc.) anywhere in headlines, subtext, or labels.
 - NO HASHTAGS: In `keywords`, return 6 plain search keywords/phrases WITHOUT any `#` symbol.
 - NO political content, NO banter, NO explicit content, NO copyrighted lyrics, NO trademarked logos.
 - NO people's faces or realistic human figures in any image_prompt.
@@ -367,7 +406,7 @@ STRICT CONTENT, TONE & SAFETY RULES:
 - For each slide, include:
   - headline: 2 to 5 bold words
   - subtext: 7 to 12 words forming one clear, complete, accurate sentence with proper punctuation (except slide 7: "Follow for more.").
-  - hero_stat: A short key number or highlight (e.g., "15 GOALS", "2026", "40M+", "#1").
+  - hero_stat: A short key number, letter, or highlight (e.g., "B", "15 GOALS", "2026", "#1").
   - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard/timeline/VS slides (label max 20 chars, value max 12 chars, percent 30-100).
   - image_prompt: Unique luxury dark textured background matching the slide fact.
 
@@ -447,6 +486,8 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
         raise ValueError(f"Expected {SLIDE_COUNT} slides, got {len(plan.get('slides', []))}")
     if is_this_or_that:
         plan["slides"][0]["headline"] = "THIS OR THAT"
+    elif music_mode == "music_trivia":
+        plan["slides"][0]["headline"] = "MUSIC TRIVIA"
     return plan
 
 
@@ -630,6 +671,7 @@ def build_slide_image(
     texture_style: str,
     layout: str,
     is_this_or_that: bool = False,
+    music_mode: str | None = None,
 ) -> Path:
     cfg = CATEGORY_CONFIG[category]
     base_rgb = hex_to_rgb(theme["bg"])
@@ -640,7 +682,7 @@ def build_slide_image(
 
     headline = slide_data["headline"]
     subtext = slide_data["subtext"]
-    hero_stat = str(slide_data.get("hero_stat", ""))[:10]
+    hero_stat = str(slide_data.get("hero_stat", ""))[:12]
     bars = slide_data.get("bars") or []
 
     img_path = OUT_DIR / f"slide_{idx:02d}.png"
@@ -683,7 +725,17 @@ def build_slide_image(
 
     # --- TOP-LEFT CATEGORY PILL BADGE (NO SLIDE NUMBERS) ---
     pill_y = SAFE_TOP
-    pill_label = "THIS OR THAT" if is_this_or_that else cfg["label"]
+    if is_this_or_that:
+        pill_label = "THIS OR THAT"
+    elif music_mode == "music_trivia":
+        pill_label = "MUSIC TRIVIA"
+    elif music_mode == "artists_to_listen":
+        pill_label = "ARTISTS TO LISTEN"
+    elif music_mode == "top_trending_songs":
+        pill_label = "TRENDING SONGS"
+    else:
+        pill_label = cfg["label"]
+
     pill_w = 390
     draw.rounded_rectangle(
         [SAFE_X, pill_y, SAFE_X + pill_w, pill_y + 54],
@@ -702,10 +754,14 @@ def build_slide_image(
 
     # --- DEDICATED SLIDE 1: TITLE COVER ---
     if layout == "title_cover":
-        title_display = "THIS OR THAT" if is_this_or_that else headline.upper()
+        if is_this_or_that:
+            title_display = "THIS OR THAT"
+        elif music_mode == "music_trivia":
+            title_display = "MUSIC TRIVIA"
+        else:
+            title_display = headline.upper()
         title_text = "\n".join(textwrap.wrap(title_display, width=10))
         title_y = int(HEIGHT * 0.34)
-        # Subtle editorial hairline framing above and below title
         draw.line([(SAFE_X + 60, title_y - 44), (WIDTH - SAFE_X - 60, title_y - 44)], fill=accent_rgb + (120,), width=2)
         draw.multiline_text(
             (WIDTH // 2, title_y),
@@ -783,7 +839,7 @@ def build_slide_image(
 
     # --- CATEGORY & CROSS-TOPIC LAYOUT FAMILIES ---
     if layout == "editorial_timeline":
-        items = bars[:5] if bars else [{"label": headline, "value": hero_stat or "MILESTONE"}]
+        items = bars[:5] if bars else [{"label": headline, "value": hero_stat or "FACT"}]
         draw.line([(SAFE_X, card_top), (WIDTH - SAFE_X, card_top)], fill=accent_rgb + (135,), width=2)
         spine_top = card_top + 48
         spine_x = WIDTH // 2
@@ -812,29 +868,23 @@ def build_slide_image(
         sub_y = rule_bottom + 28
 
     elif layout == "diagonal_vs_split":
-        # Ultra-clean luxury broadcast VS card with layered medallion & dual-tone diagonal split
         split_h = 560
         split_bottom = min(card_top + split_h, HEIGHT - SAFE_BOTTOM - 125)
 
-        # Base outer frame shadow glow
         draw.rounded_rectangle(
             [SAFE_X - 4, card_top - 4, WIDTH - SAFE_X + 4, split_bottom + 4],
             radius=30,
             fill=(255, 255, 255, 10),
         )
-        # Top-left triangle (Player A)
         draw.polygon(
             [(SAFE_X, card_top), (WIDTH - SAFE_X, card_top), (SAFE_X, split_bottom)],
             fill=accent_rgb + (46,),
         )
-        # Bottom-right triangle (Player B)
         draw.polygon(
             [(WIDTH - SAFE_X, card_top), (WIDTH - SAFE_X, split_bottom), (SAFE_X, split_bottom)],
             fill=alt_accent_rgb + (50,),
         )
-        # Diagonal glass cut line
         draw.line([(SAFE_X, split_bottom), (WIDTH - SAFE_X, card_top)], fill=(255, 255, 255, 215), width=5)
-        # Outer crisp border
         draw.rounded_rectangle(
             [SAFE_X, card_top, WIDTH - SAFE_X, split_bottom],
             radius=28,
@@ -842,13 +892,11 @@ def build_slide_image(
             width=2,
         )
 
-        # Player data (strictly footballer vs footballer on this_or_that)
         left_lbl = str(bars[0]["label"])[:18].upper() if len(bars) >= 1 else "PLAYER ONE"
         left_val = str(bars[0]["value"])[:14].upper() if len(bars) >= 1 else (hero_stat or "STAR")
         right_lbl = str(bars[1]["label"])[:18].upper() if len(bars) >= 2 else "PLAYER TWO"
         right_val = str(bars[1]["value"])[:14].upper() if len(bars) >= 2 else "STAR"
 
-        # Player A block (top-left)
         draw.rounded_rectangle(
             [SAFE_X + 34, card_top + 34, SAFE_X + 190, card_top + 76],
             radius=21,
@@ -866,7 +914,6 @@ def build_slide_image(
         )
         draw.text((SAFE_X + 36, card_top + 204), left_val, fill=accent_rgb + (255,), font=fonts["vs_stat"], anchor="lm")
 
-        # Player B block (bottom-right)
         draw.rounded_rectangle(
             [WIDTH - SAFE_X - 190, split_bottom - 76, WIDTH - SAFE_X - 34, split_bottom - 34],
             radius=21,
@@ -886,7 +933,6 @@ def build_slide_image(
             align="right",
         )
 
-        # Layered glowing VS medallion at center
         cx, cy = WIDTH // 2, (card_top + split_bottom) // 2
         draw.ellipse([cx - 82, cy - 82, cx + 82, cy + 82], fill=(255, 255, 255, 26))
         draw.ellipse([cx - 68, cy - 68, cx + 68, cy + 68], fill=card_rgb + (250,), outline=(255, 255, 255, 245), width=3)
@@ -1053,7 +1099,7 @@ def build_slide_image(
 
         sub_y = card_top + card_h + 52
 
-    else:  # record_spotlight / vinyl_spotlight / stage_spotlight
+    else:  # record_spotlight / vinyl_spotlight / stage_spotlight (also great for trivia letters & answers)
         card_h = 340
         draw.rounded_rectangle(
             [SAFE_X, card_top, WIDTH - SAFE_X, card_top + card_h],
@@ -1069,11 +1115,12 @@ def build_slide_image(
         elif layout == "stage_spotlight":
             draw.line([(SAFE_X + 60, card_top + 36), (WIDTH - SAFE_X - 60, card_top + 36)], fill=accent_rgb + (180,), width=4)
             draw.line([(SAFE_X + 60, card_top + card_h - 36), (WIDTH - SAFE_X - 60, card_top + card_h - 36)], fill=accent_rgb + (180,), width=4)
+        hero_font = fonts["hero"] if len(hero_stat) <= 8 else fonts["num"]
         draw.text(
             (WIDTH // 2, card_top + card_h // 2),
             (hero_stat or "FACT").upper(),
             fill=accent_rgb + (255,),
-            font=fonts["hero"],
+            font=hero_font,
             anchor="mm",
         )
         sub_y = card_top + card_h + 52
@@ -1163,8 +1210,8 @@ def send_to_webhook(video_path: Path, plan: dict):
     caption = plan["caption"].strip()
     clean_keywords = [kw.lstrip("#").strip() for kw in plan.get("keywords", []) if kw.strip()]
     keywords_str = ", ".join(clean_keywords)
-    # Blank-line paragraph break between main caption and keywords
-    full_caption = f"{caption}\n\n{keywords_str}" if keywords_str else caption
+    # Main caption paragraph + an empty paragraph before keywords
+    full_caption = f"{caption}\n\n\n{keywords_str}" if keywords_str else caption
 
     video_url = upload_to_catbox(video_path)
     print(f"Uploaded video URL: {video_url}")
@@ -1185,18 +1232,21 @@ def send_to_webhook(video_path: Path, plan: dict):
 
 
 if __name__ == "__main__":
-    category, is_weekend_results, is_this_or_that = pick_category()
+    category, is_weekend_results, is_this_or_that, music_mode = pick_category()
     mode_tag = ""
     if is_weekend_results:
         mode_tag = " [MONDAY WEEKEND RESULTS]"
     elif is_this_or_that:
         mode_tag = " [THIS OR THAT]"
+    elif music_mode:
+        mode_tag = f" [{music_mode.upper()}]"
     print(f"[{NOW_WAT.isoformat()}] Selected category: {category}{mode_tag}")
 
     plan = generate_verified_plan(
         category,
         is_weekend_results=is_weekend_results,
         is_this_or_that=is_this_or_that,
+        music_mode=music_mode,
     )
     print(f"Verified topic: {plan['topic']}")
 
@@ -1223,6 +1273,9 @@ if __name__ == "__main__":
         elif is_this_or_that:
             chosen_layout = "diagonal_vs_split"
             slide_durations.append(SLIDE_DURATION)
+        elif music_mode == "music_trivia":
+            chosen_layout = "stage_spotlight" if category == "afrobeats" else "vinyl_spotlight"
+            slide_durations.append(SLIDE_DURATION)
         else:
             chosen_layout = layouts[i % len(layouts)]
             slide_durations.append(SLIDE_DURATION)
@@ -1237,6 +1290,7 @@ if __name__ == "__main__":
                 textures[i % len(textures)],
                 chosen_layout,
                 is_this_or_that=is_this_or_that,
+                music_mode=music_mode,
             )
         )
 
