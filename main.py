@@ -52,7 +52,6 @@ CATEGORY_WEIGHTS = [
 
 MUSIC_MODES = [
     "artists_to_listen",
-    "top_trending_songs",
     "music_trivia",
 ]
 
@@ -82,7 +81,7 @@ CATEGORY_CONFIG = {
         ],
     },
     "global_music": {
-        "niche": "Global Music (Pop, Hip-Hop, R&B, Dance, Electronic) top artist and some of their top songs, top trending songs, and artist stage-name letter trivia",
+        "niche": "Global Music (Pop, Hip-Hop, R&B, Dance, Electronic) top artist and some of their top songs, and artist stage-name letter trivia",
         "label": "GLOBAL MUSIC",
         "bg_style": (
             "fine art acoustic luxury texture, dark brushed aluminum, frosted smoked glass, "
@@ -97,7 +96,7 @@ CATEGORY_CONFIG = {
         ],
     },
     "afrobeats": {
-        "niche": "Afrobeats top artist and some of their top songs, top trending songs, and artist stage-name letter trivia",
+        "niche": "Afrobeats top artist and some of their top songs, and artist stage-name letter trivia",
         "label": "AFROBEATS",
         "bg_style": (
             "luxury contemporary art texture, dark emerald marble, woven silk shadow relief, "
@@ -276,7 +275,7 @@ def pick_category() -> tuple[str, bool, bool, str | None]:
     """Returns (category, is_weekend_results, is_this_or_that, music_mode).
     - Mondays: strictly European Football Weekend Match Results.
     - Tue-Sun: 50% Football (of which 25% is 'This or That'), 30% Global Music, 20% Afrobeats.
-    - Music modes: artists_to_listen, top_trending_songs, or music_trivia (NO milestone content).
+    - Music modes: artists_to_listen or music_trivia (NO milestone content).
     """
     if IS_MONDAY:
         return "european_football", True, False, None
@@ -363,14 +362,6 @@ def generate_verified_plan(
             "- STRICT ATTRIBUTION & VERIFICATION: Verify EVERY artist stage name and confirm ALL 5 songs actually belong to "
             "that specific artist (NOT another artist, NOT a cover, NOT a rumor) using popular, reputable music sources with integrity. "
             "Never invent, guess, swap, or misspell any song title."
-        )
-    elif music_mode == "top_trending_songs":
-        special_instruction = (
-            "MUSIC EDITION — TOP TRENDING SONGS (NO MILESTONES):\n"
-            "- Slide 1 (TITLE SLIDE): Headline introducing the top trending songs right now.\n"
-            "- Slides 2 to 6: Spotlight 5 currently trending, verified real songs in this category (one per slide) "
-            "with exact song title, exact artist stage name, and a short clear description of the track.\n"
-            "- Do NOT cover career milestones. Verify every title and artist spelling from popular reputable music sources."
         )
     elif music_mode == "music_trivia":
         special_instruction = (
@@ -758,8 +749,6 @@ def build_slide_image(
         pill_label = "MUSIC TRIVIA"
     elif music_mode == "artists_to_listen":
         pill_label = "TOP ARTISTS"
-    elif music_mode == "top_trending_songs":
-        pill_label = "TRENDING SONGS"
     else:
         pill_label = cfg["label"]
 
