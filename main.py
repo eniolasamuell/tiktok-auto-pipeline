@@ -5,6 +5,7 @@ import os
 import random
 import subprocess
 import textwrap
+import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -303,11 +304,32 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
   ]
 }}
 """
-    resp = client.models.generate_content(
-        model="gemini-3.5-flash-lite",
-        contents=prompt,
-        config=types.GenerateContentConfig(temperature=0.3),
-    )
+    models_to_try = [
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+    ]
+
+    resp = None
+    last_err = None
+    for model_name in models_to_try:
+        for attempt in range(3):
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(temperature=0.3),
+                )
+                break
+            except Exception as e:
+                last_err = e
+                print(f"[{model_name}] attempt {attempt + 1} failed: {e}")
+                time.sleep(2 ** (attempt + 1))  # 2s, 4s, 8s backoff
+        if resp is not None:
+            break
+
+    if resp is None:
+        raise last_err
 
     raw = resp.text.strip()
     if raw.startswith("```"):
@@ -582,7 +604,6 @@ def build_slide_image(
                 draw.rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + track_w, track_y + 18], fill=(255, 255, 255, 35))
                 draw.rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + fill_w, track_y + 18], fill=accent_rgb + (255,))
             elif layout == "pulse_bars":
-                # Segmented rhythmic bar blocks for Afrobeats
                 segs = 14
                 seg_w = (track_w - (segs - 1) * 6) // segs
                 filled_segs = max(1, int(segs * (pct / 100.0)))
