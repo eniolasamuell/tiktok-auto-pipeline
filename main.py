@@ -20,8 +20,16 @@ OUT_DIR.mkdir(exist_ok=True)
 SOUNDS_DIR = Path("assets/sounds")
 
 SLIDE_COUNT = 10
-SLIDE_DURATION = 3  # 10 slides * 3 sec = 30 sec video
+SLIDE_DURATION = 3       # 3 seconds per slide
+TRANSITION_DUR = 0.25    # 0.25s crisp xfade between slides
+FPS = 30
 WIDTH, HEIGHT = 1080, 1920
+
+# Safe zone so TikTok UI never clips text
+SAFE_X = 120
+SAFE_TOP = 250
+SAFE_BOTTOM = 400
+CONTENT_W = WIDTH - (SAFE_X * 2)
 
 WAT = timezone(timedelta(hours=1))
 NOW_WAT = datetime.now(WAT)
@@ -64,7 +72,6 @@ CATEGORY_CONFIG = {
 
 # 104 luxury dark/neutral palettes — ZERO yellow, orange, or pink
 THEMES = [
-    # --- Obsidian, Onyx & Monochrome Luxury ---
     {"name": "obsidian_platinum",      "bg": "#0A0A0C", "card": "#151519", "accent": "#E5E7EB", "accent2": "#FFFFFF"},
     {"name": "onyx_silver",            "bg": "#0E0E10", "card": "#1B1B1F", "accent": "#CBD5E1", "accent2": "#FFFFFF"},
     {"name": "carbon_pearl",           "bg": "#0C0C0E", "card": "#18181C", "accent": "#D4D4D8", "accent2": "#FAFAFA"},
@@ -78,8 +85,6 @@ THEMES = [
     {"name": "void_ash",               "bg": "#070709", "card": "#121216", "accent": "#D1D5DB", "accent2": "#FFFFFF"},
     {"name": "gunmetal_ice",           "bg": "#101318", "card": "#1B2028", "accent": "#BFDBFE", "accent2": "#F8FAFC"},
     {"name": "slate_mercury",          "bg": "#13161B", "card": "#20252D", "accent": "#C7D2FE", "accent2": "#F8FAFC"},
-
-    # --- Midnight, Sapphire & Electric Blue ---
     {"name": "midnight_sapphire",      "bg": "#060F1E", "card": "#0D1B33", "accent": "#38BDF8", "accent2": "#E0F2FE"},
     {"name": "carbon_cobalt",          "bg": "#090D16", "card": "#121B2E", "accent": "#60A5FA", "accent2": "#DBEAFE"},
     {"name": "deep_navy_sky",          "bg": "#050C18", "card": "#0C182D", "accent": "#0EA5E9", "accent2": "#E0F2FE"},
@@ -100,8 +105,6 @@ THEMES = [
     {"name": "steel_cerulean",         "bg": "#0A1522", "card": "#14263B", "accent": "#339AF0", "accent2": "#E7F5FF"},
     {"name": "ink_blue_frost",         "bg": "#050A14", "card": "#0C1529", "accent": "#74C0FC", "accent2": "#EDF2FF"},
     {"name": "horizon_carbon",         "bg": "#0C131D", "card": "#172334", "accent": "#38BDF8", "accent2": "#F8FAFC"},
-
-    # --- Emerald, Jade, Mint & Forest Green ---
     {"name": "emerald_noir",           "bg": "#061411", "card": "#0D241F", "accent": "#34D399", "accent2": "#ECFDF5"},
     {"name": "deep_jade",              "bg": "#081715", "card": "#112B27", "accent": "#10B981", "accent2": "#D1FAE5"},
     {"name": "forest_mint",            "bg": "#071510", "card": "#0F261E", "accent": "#4ADE80", "accent2": "#F0FDF4"},
@@ -122,8 +125,6 @@ THEMES = [
     {"name": "fern_charcoal",          "bg": "#0B1511", "card": "#15241E", "accent": "#40C057", "accent2": "#EBFBEE"},
     {"name": "viridian_void",          "bg": "#04120F", "card": "#0B211C", "accent": "#20C997", "accent2": "#E6FCF5"},
     {"name": "turf_midnight",          "bg": "#07130E", "card": "#10231B", "accent": "#51CF66", "accent2": "#F4FCE3"},
-
-    # --- Teal, Cyan & Aqua Luxury ---
     {"name": "abyss_teal",             "bg": "#05141A", "card": "#0B242E", "accent": "#2DD4BF", "accent2": "#F0FDFA"},
     {"name": "charcoal_cyan",          "bg": "#0F1418", "card": "#1A2229", "accent": "#22D3EE", "accent2": "#ECFEFF"},
     {"name": "deep_lagoon",            "bg": "#051317", "card": "#0C232A", "accent": "#06B6D4", "accent2": "#CFFAFE"},
@@ -144,8 +145,6 @@ THEMES = [
     {"name": "ice_lagoon",             "bg": "#0A151A", "card": "#14252D", "accent": "#80DEEA", "accent2": "#E0F7FA"},
     {"name": "deep_petrol",            "bg": "#061317", "card": "#0E2329", "accent": "#4DB6AC", "accent2": "#E0F2F1"},
     {"name": "cyan_phantom",           "bg": "#050F14", "card": "#0C1E27", "accent": "#18FFFF", "accent2": "#E0FFFF"},
-
-    # --- Indigo, Amethyst, Violet & Lavender Luxury ---
     {"name": "royal_amethyst",         "bg": "#110B1F", "card": "#1C1333", "accent": "#A78BFA", "accent2": "#F5F3FF"},
     {"name": "velvet_indigo",          "bg": "#0B0D1F", "card": "#141836", "accent": "#818CF8", "accent2": "#EEF2FF"},
     {"name": "obsidian_violet",        "bg": "#0E0A1A", "card": "#1A132E", "accent": "#8B5CF6", "accent2": "#F5F3FF"},
@@ -162,8 +161,6 @@ THEMES = [
     {"name": "mystic_slate",           "bg": "#10121F", "card": "#1B1E33", "accent": "#BAC8FF", "accent2": "#EDF2FF"},
     {"name": "indigo_quartz",          "bg": "#0A0D1C", "card": "#141931", "accent": "#5C7CFA", "accent2": "#EDF2FF"},
     {"name": "nightshade_chrome",      "bg": "#0E0C1A", "card": "#19162C", "accent": "#9999FF", "accent2": "#F2F2FF"},
-
-    # --- Deep Blue-Green & Steel Hybrids ---
     {"name": "pewter_blue",            "bg": "#0F131A", "card": "#1B222D", "accent": "#748CAB", "accent2": "#F0F4F8"},
     {"name": "slate_emerald",          "bg": "#0C1514", "card": "#162422", "accent": "#38B2AC", "accent2": "#E6FFFA"},
     {"name": "cobalt_mint",            "bg": "#07111B", "card": "#0F2031", "accent": "#00D8A4", "accent2": "#E6FFF8"},
@@ -192,11 +189,10 @@ TEXTURES = [
 ]
 
 LAYOUT_VARIANTS = [
-    "center_card",
-    "left_broadcast",
-    "bottom_poster",
-    "minimal_split",
-    "top_banner",
+    "horizontal_bars",
+    "numbered_list",
+    "split_stat_card",
+    "spotlight_metric",
 ]
 
 
@@ -225,21 +221,19 @@ Pick one fresh, uplifting, authentic, and verified topic. Every single stat, nam
 STRICT CONTENT, TONE & SAFETY RULES:
 - Family-friendly and suitable for ALL age groups.
 - FACTS ONLY: Every statement must be objective, verifiable, and accurate.
-- NEUTRALITY: Stay 100% neutral. Never favor one single club, league, or artist. Rotate subjects broadly across the video and across posts.
-- NO BAD NEWS OR CRITICISM: Never bad-mouth, criticize, mock, or compare players, clubs, or artists negatively. Avoid injuries, losses, bans, tragedies, deaths, scandals, arrests, lawsuits, feuds, controversies, or negative gossip. Focus only on achievements, milestones, records, history, and inspiring facts.
-- NO SOURCE ATTRIBUTION: Do NOT include data source names (e.g., no "Data:", "Source:", "Opta", "Spotify", "Kworb", etc.) anywhere in headlines or subtext.
-- NO political content of any kind.
-- NO banter, trolling, insults, rivalries meant to provoke, or hateful content.
-- NO explicit content, NO explicit words, NO profanity, NO slang with vulgar meanings, and NO suggestive captions.
-- NO copyrighted lyrics, NO trademarked logos, NO album covers, NO team crests.
+- NEUTRALITY: Stay 100% neutral. Never favor one single club, league, or artist. Rotate subjects broadly across the video.
+- NO BAD NEWS OR CRITICISM: Never bad-mouth, criticize, mock, or compare players, clubs, or artists negatively. Avoid injuries, losses, bans, tragedies, deaths, scandals, arrests, lawsuits, feuds, controversies, or negative gossip.
+- NO SOURCE ATTRIBUTION: Do NOT include data source names (e.g., no "Data:", "Source:", "Opta", "Spotify", "Kworb", etc.) anywhere in headlines, subtext, or labels.
+- NO political content, NO banter, NO explicit content, NO copyrighted lyrics, NO trademarked logos.
 - NO people's faces or realistic human figures in any image_prompt.
-- NO yellow, orange, or pink colors in any image_prompt. Use ONLY dark navy, obsidian black, charcoal, royal blue, cyan, emerald green, deep teal, indigo, amethyst, and silver.
+- NO yellow, orange, or pink colors in any image_prompt.
 - Exactly 10 slides.
-- Each slide's image_prompt must describe a unique, artistic, luxurious textured background tailored specifically to that slide's fact.
-- ALL sentences must be complete, clear, grammatically accurate, and properly punctuated. No cut-off sentences or fragments.
-  - headline: 3 to 5 strong, complete words
-  - subtext: 8 to 14 words forming one complete, accurate sentence ending with proper punctuation.
-- Include a clean, engaging TikTok caption (1-2 complete sentences) and 6-8 relevant hashtags.
+- For each slide, include:
+  - headline: 2 to 5 bold words
+  - subtext: 7 to 12 words forming one complete, accurate sentence with proper punctuation.
+  - hero_stat: A short key number or highlight (e.g., "15 GOALS", "2026", "40M+", "#1").
+  - bars: Optional list of 2-3 short label/value/percent items for chart slides (label max 16 chars, value max 10 chars, percent 30-100).
+  - image_prompt: Unique luxury dark textured background matching the slide fact.
 
 Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
 {{
@@ -249,8 +243,14 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
   "slides": [
     {{
       "headline": "SHORT BOLD HOOK",
-      "subtext": "One complete, accurate, positive, and family-friendly sentence.",
-      "image_prompt": "Artistic luxury textured background tailored to this slide's fact, NO people, NO text, NO yellow/orange/pink"
+      "subtext": "One complete, accurate, positive sentence.",
+      "hero_stat": "2026",
+      "bars": [
+        {{"label": "ITEM ONE", "value": "95", "percent": 95}},
+        {{"label": "ITEM TWO", "value": "82", "percent": 82}},
+        {{"label": "ITEM THREE", "value": "74", "percent": 74}}
+      ],
+      "image_prompt": "Artistic luxury dark textured background, NO people, NO text, NO yellow/orange/pink"
     }}
   ]
 }}
@@ -275,7 +275,6 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
 
 
 def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str) -> Image.Image:
-    """Applies one of 6 distinct luxury surface textures for visual variety."""
     rng = random.Random(seed * 997 + 17)
     overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
@@ -287,15 +286,14 @@ def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str) -> Ima
         for y in range(gh):
             for x in range(gw):
                 v = rng.randint(110, 145)
-                a = rng.randint(8, 22)
+                a = rng.randint(8, 20)
                 px[x, y] = (v, v, v, a)
         grain = grain.resize((WIDTH, HEIGHT), Image.Resampling.BILINEAR)
         img = Image.alpha_composite(img, grain)
 
     if texture_style == "brushed_metal":
         for y in range(0, HEIGHT, 12):
-            alpha = rng.randint(3, 10)
-            od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, alpha), width=2)
+            od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, rng.randint(3, 9)), width=2)
     elif texture_style == "carbon_fiber":
         for offset in range(-HEIGHT, WIDTH, 48):
             od.line([(offset, 0), (offset + HEIGHT // 2, HEIGHT)], fill=(255, 255, 255, 7), width=14)
@@ -304,96 +302,63 @@ def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str) -> Ima
             od.line([(x, 0), (x, HEIGHT)], fill=(255, 255, 255, 10), width=1)
         for y in range(0, HEIGHT, 90):
             od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, 10), width=1)
-    else:  # radial_spotlight / brushed diagonal sheen
+    else:
         for offset in range(-HEIGHT, WIDTH, 90):
             od.line([(offset, 0), (offset + HEIGHT // 2, HEIGHT)], fill=(255, 255, 255, 6), width=28)
 
     return Image.alpha_composite(img, overlay)
 
 
-def draw_editorial_frame(draw: ImageDraw.ImageDraw, accent_rgb: tuple[int, int, int]):
-    """Draws a refined luxury hairline border with subtle corner ticks."""
-    m = 48
-    draw.rectangle([m, m, WIDTH - m, HEIGHT - m], outline=(255, 255, 255, 42), width=2)
-    t = 34
-    col = accent_rgb + (210,)
-    draw.line([(m, m), (m + t, m)], fill=col, width=4)
-    draw.line([(m, m), (m, m + t)], fill=col, width=4)
-    draw.line([(WIDTH - m - t, m), (WIDTH - m, m)], fill=col, width=4)
-    draw.line([(WIDTH - m, m), (WIDTH - m, m + t)], fill=col, width=4)
-    draw.line([(m, HEIGHT - m), (m + t, HEIGHT - m)], fill=col, width=4)
-    draw.line([(m, HEIGHT - m - t), (m, HEIGHT - m)], fill=col, width=4)
-    draw.line([(WIDTH - m - t, HEIGHT - m), (WIDTH - m, HEIGHT - m)], fill=col, width=4)
-    draw.line([(WIDTH - m, HEIGHT - m - t), (WIDTH - m, HEIGHT - m)], fill=col, width=4)
+def apply_radial_glow(img: Image.Image, accent_rgb: tuple[int, int, int]) -> Image.Image:
+    """Adds a soft radial spotlight glow behind the main broadcast card."""
+    glow = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    cx, cy = WIDTH // 2, int(HEIGHT * 0.48)
+    for r in range(520, 40, -30):
+        alpha = int(18 * (1 - r / 520))
+        gd.ellipse([cx - r, cy - r, cx + r, cy + r], fill=accent_rgb + (alpha,))
+    return Image.alpha_composite(img, glow)
 
 
-def render_gradient_bg(
-    base_rgb: tuple[int, int, int],
-    accent_rgb: tuple[int, int, int],
-    seed: int,
-    category: str,
-) -> Image.Image:
+def render_gradient_bg(base_rgb, accent_rgb, seed, category) -> Image.Image:
     base = Image.new("RGB", (WIDTH, HEIGHT), base_rgb)
     draw = ImageDraw.Draw(base)
     br, bg, bb = base_rgb
     r, g, b = accent_rgb
-
-    center = 0.28 + (seed % 5) * 0.11
+    center = 0.30 + (seed % 5) * 0.10
     for y in range(HEIGHT):
         ratio = y / HEIGHT
         glow = max(0.0, 1.0 - abs(ratio - center) * 1.8)
-        cr = min(255, int(br + r * 0.30 * glow))
-        cg = min(255, int(bg + g * 0.30 * glow))
-        cb = min(255, int(bb + b * 0.35 * glow))
-        draw.line([(0, y), (WIDTH, y)], fill=(cr, cg, cb))
-
-    overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    od = ImageDraw.Draw(overlay)
-
-    if category == "european_football":
-        for y in range(200, HEIGHT, 220):
-            od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, 16), width=1)
-        od.ellipse([200, 620, 880, 1300], outline=accent_rgb + (48,), width=3)
-        od.ellipse([250, 670, 830, 1250], outline=(255, 255, 255, 20), width=2)
-    elif category == "afrobeats":
-        for i in range(0, WIDTH, 44):
-            h = 140 + ((i * 11 + seed * 97) % 420)
-            y1 = HEIGHT - h - 190
-            od.rectangle([i + 12, y1, i + 26, HEIGHT - 190], fill=accent_rgb + (38,))
-    else:
-        for rad in range(160, 960, 95):
-            od.ellipse(
-                [540 - rad, 960 - rad, 540 + rad, 960 + rad],
-                outline=accent_rgb + (30,),
-                width=2,
-            )
-
-    return Image.alpha_composite(base.convert("RGBA"), overlay)
+        draw.line(
+            [(0, y), (WIDTH, y)],
+            fill=(
+                min(255, int(br + r * 0.28 * glow)),
+                min(255, int(bg + g * 0.28 * glow)),
+                min(255, int(bb + b * 0.32 * glow)),
+            ),
+        )
+    return base.convert("RGBA")
 
 
 def load_fonts():
     try:
-        return (
-            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 26),
-            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf", 76),
-            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 44),
-            ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28),
-        )
+        bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+        reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+        return {
+            "badge": ImageFont.truetype(bold, 25),
+            "head": ImageFont.truetype(bold, 72),
+            "hero": ImageFont.truetype(bold, 118),
+            "sub": ImageFont.truetype(reg, 38),
+            "label": ImageFont.truetype(bold, 30),
+            "num": ImageFont.truetype(bold, 54),
+        }
     except OSError:
         f = ImageFont.load_default()
-        return f, f, f, f
-
-
-def draw_shadow_text(draw: ImageDraw.ImageDraw, xy, text, font, fill, anchor=None, align="center", spacing=18):
-    x, y = xy
-    draw.multiline_text((x + 3, y + 4), text, fill=(0, 0, 0, 200), font=font, anchor=anchor, align=align, spacing=spacing)
-    draw.multiline_text((x, y), text, fill=fill, font=font, anchor=anchor, align=align, spacing=spacing)
+        return {k: f for k in ("badge", "head", "hero", "sub", "label", "num")}
 
 
 def build_slide_image(
-    image_prompt: str,
-    headline: str,
-    subtext: str,
+    slide_data: dict,
     idx: int,
     category: str,
     theme: dict,
@@ -406,13 +371,18 @@ def build_slide_image(
     accent_rgb = hex_to_rgb(theme["accent"])
     accent2_rgb = hex_to_rgb(theme["accent2"])
 
+    headline = slide_data["headline"]
+    subtext = slide_data["subtext"]
+    hero_stat = str(slide_data.get("hero_stat", f"{idx:02d}"))[:10]
+    bars = slide_data.get("bars") or []
+
     img_path = OUT_DIR / f"slide_{idx:02d}.png"
 
     safe_prompt = (
-        f"{image_prompt}. {cfg['bg_style']}. "
+        f"{slide_data['image_prompt']}. {cfg['bg_style']}. "
         "Vertical 9:16 ultra clean artistic luxury editorial background, "
         "NO yellow, NO orange, NO pink, NO people, NO human faces, NO silhouettes, "
-        "NO text, NO letters, NO numbers, NO logos, NO watermarks, NO copyrighted symbols."
+        "NO text, NO letters, NO numbers, NO logos, NO watermarks."
     )
 
     try:
@@ -421,95 +391,151 @@ def build_slide_image(
             prompt=safe_prompt,
             config=types.GenerateImagesConfig(number_of_images=1, aspect_ratio="9:16"),
         )
-        raw_bytes = img_resp.generated_images[0].image.image_bytes
-        img_path.write_bytes(raw_bytes)
+        img_path.write_bytes(img_resp.generated_images[0].image.image_bytes)
         img = Image.open(img_path).convert("RGBA").resize((WIDTH, HEIGHT))
     except Exception:
         img = render_gradient_bg(base_rgb, accent_rgb, idx, category)
 
-    # Dark overlay tinted subtly with chosen theme color so text is effortlessly readable
-    scrim = Image.new("RGBA", (WIDTH, HEIGHT), base_rgb + (168,))
+    # 68% dark readability overlay + radial glow + texture
+    scrim = Image.new("RGBA", (WIDTH, HEIGHT), base_rgb + (174,))
     img = Image.alpha_composite(img, scrim)
-
-    # Apply rotating luxury texture
+    img = apply_radial_glow(img, accent_rgb)
     img = apply_luxury_texture(img, idx, texture_style)
+
     draw = ImageDraw.Draw(img)
+    fonts = load_fonts()
 
-    # Refined editorial border
-    draw_editorial_frame(draw, accent_rgb)
+    # --- TOP & BOTTOM BROADCAST PROGRESS BARS ---
+    top_fill = int(WIDTH * (idx / SLIDE_COUNT))
+    draw.rectangle([0, 0, WIDTH, 10], fill=(255, 255, 255, 30))
+    draw.rectangle([0, 0, top_fill, 10], fill=accent_rgb + (255,))
+    draw.rectangle([SAFE_X, HEIGHT - SAFE_BOTTOM + 40, WIDTH - SAFE_X, HEIGHT - SAFE_BOTTOM + 44], fill=accent_rgb + (90,))
 
-    font_badge, font_head, font_sub, font_counter = load_fonts()
+    # --- TOP-LEFT CATEGORY PILL BADGE (inside safe zone) ---
+    pill_y = SAFE_TOP
+    pill_w = 390
+    draw.rounded_rectangle(
+        [SAFE_X, pill_y, SAFE_X + pill_w, pill_y + 54],
+        radius=27,
+        fill=card_rgb + (235,),
+        outline=accent_rgb + (240,),
+        width=2,
+    )
+    draw.text(
+        (SAFE_X + pill_w // 2, pill_y + 27),
+        cfg["label"],
+        fill=accent_rgb + (255,),
+        font=fonts["badge"],
+        anchor="mm",
+    )
+    draw.text(
+        (WIDTH - SAFE_X, pill_y + 27),
+        f"{idx:02d}/{SLIDE_COUNT:02d}",
+        fill=accent2_rgb + (220,),
+        font=fonts["badge"],
+        anchor="rm",
+    )
 
-    # Header: slide counter + crisp outlined category badge
-    draw_shadow_text(draw, (96, 118), f"{idx:02d} / {SLIDE_COUNT:02d}", font_counter, accent2_rgb, align="left", spacing=0)
-    draw.rounded_rectangle([96, 178, 96 + 400, 234], radius=28, fill=card_rgb + (225,), outline=accent_rgb + (235,), width=2)
-    draw.text((296, 206), cfg["label"], fill=accent_rgb + (255,), font=font_badge, anchor="mm")
-
+    # --- BOLD HEADLINE + ACCENT UNDERLINE ---
+    head_y = pill_y + 105
     wrapped_head = "\n".join(textwrap.wrap(headline.upper(), width=14))
-    wrapped_sub = "\n".join(textwrap.wrap(subtext, width=28))
+    draw.multiline_text((SAFE_X, head_y), wrapped_head, fill=(255, 255, 255), font=fonts["head"], spacing=12)
 
-    if layout == "center_card":
-        card = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        cd = ImageDraw.Draw(card)
-        cd.rounded_rectangle(
-            [86, 610, WIDTH - 86, 1370],
+    bbox = draw.multiline_textbbox((SAFE_X, head_y), wrapped_head, font=fonts["head"], spacing=12)
+    bar_y = bbox[3] + 22
+    draw.rounded_rectangle([SAFE_X, bar_y, SAFE_X + 140, bar_y + 8], radius=4, fill=accent_rgb + (255,))
+
+    card_top = bar_y + 52
+    wrapped_sub = "\n".join(textwrap.wrap(subtext, width=32))
+
+    # --- 4 DISTINCT BROADCAST LAYOUTS ---
+    if layout == "horizontal_bars" and len(bars) >= 2:
+        card_bottom = min(card_top + 460, HEIGHT - SAFE_BOTTOM - 120)
+        draw.rounded_rectangle(
+            [SAFE_X, card_top, WIDTH - SAFE_X, card_bottom],
             radius=28,
-            fill=card_rgb + (222,),
-            outline=accent_rgb + (190,),
+            fill=card_rgb + (215,),
+            outline=accent_rgb + (160,),
             width=2,
         )
-        cd.rounded_rectangle(
-            [102, 626, WIDTH - 102, 1354],
-            radius=20,
-            outline=(255, 255, 255, 36),
-            width=1,
-        )
-        img = Image.alpha_composite(img, card)
-        draw = ImageDraw.Draw(img)
-        draw_shadow_text(draw, (540, 840), wrapped_head, font_head, (255, 255, 255), anchor="mm", align="center", spacing=18)
-        draw.line([(430, 1020), (650, 1020)], fill=accent_rgb + (255,), width=4)
-        draw_shadow_text(draw, (540, 1175), wrapped_sub, font_sub, accent2_rgb, anchor="mm", align="center", spacing=18)
+        row_h = (card_bottom - card_top - 60) // len(bars[:3])
+        for b_i, item in enumerate(bars[:3]):
+            ry = card_top + 40 + b_i * row_h
+            lbl = f"{b_i + 1}. {str(item.get('label', ''))[:16].upper()}"
+            val = str(item.get("value", ""))[:10].upper()
+            pct = max(20, min(100, int(item.get("percent", 75))))
 
-    elif layout == "left_broadcast":
-        draw.rectangle([96, 690, 106, 1290], fill=accent_rgb + (255,))
-        draw_shadow_text(draw, (148, 730), wrapped_head, font_head, (255, 255, 255), align="left", spacing=18)
-        draw.line([(148, 1035), (360, 1035)], fill=accent_rgb + (255,), width=3)
-        draw_shadow_text(draw, (148, 1070), wrapped_sub, font_sub, accent2_rgb, align="left", spacing=18)
+            draw.text((SAFE_X + 36, ry), lbl, fill=(255, 255, 255), font=fonts["label"], anchor="lm")
+            draw.text((WIDTH - SAFE_X - 36, ry), val, fill=accent_rgb + (255,), font=fonts["label"], anchor="rm")
 
-    elif layout == "bottom_poster":
-        card = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        cd = ImageDraw.Draw(card)
-        cd.rectangle([50, 950, WIDTH - 50, 1660], fill=card_rgb + (225,))
-        cd.line([(50, 950), (WIDTH - 50, 950)], fill=accent_rgb + (255,), width=4)
-        img = Image.alpha_composite(img, card)
-        draw = ImageDraw.Draw(img)
-        draw_shadow_text(draw, (104, 1035), wrapped_head, font_head, (255, 255, 255), align="left", spacing=18)
-        draw_shadow_text(draw, (104, 1340), wrapped_sub, font_sub, accent2_rgb, align="left", spacing=18)
+            track_y = ry + 32
+            track_w = CONTENT_W - 72
+            fill_w = int(track_w * (pct / 100.0))
+            draw.rounded_rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + track_w, track_y + 22], radius=11, fill=(255, 255, 255, 35))
+            draw.rounded_rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + fill_w, track_y + 22], radius=11, fill=accent_rgb + (255,))
 
-    elif layout == "minimal_split":
-        draw_shadow_text(draw, (540, 760), wrapped_head, font_head, (255, 255, 255), anchor="mm", align="center", spacing=18)
-        draw.line([(200, 980), (WIDTH - 200, 980)], fill=accent_rgb + (255,), width=4)
-        draw_shadow_text(draw, (540, 1145), wrapped_sub, font_sub, accent2_rgb, anchor="mm", align="center", spacing=18)
+        sub_y = card_bottom + 42
 
-    else:  # top_banner
-        draw_shadow_text(draw, (540, 560), wrapped_head, font_head, (255, 255, 255), anchor="mm", align="center", spacing=18)
-        card = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-        cd = ImageDraw.Draw(card)
-        cd.rounded_rectangle(
-            [96, 910, WIDTH - 96, 1320],
-            radius=24,
-            fill=card_rgb + (225,),
-            outline=accent_rgb + (185,),
+    elif layout == "numbered_list":
+        row_y = card_top + 10
+        points = bars[:3] if len(bars) >= 2 else [
+            {"label": headline, "value": hero_stat},
+        ]
+        for b_i, item in enumerate(points):
+            draw.rounded_rectangle(
+                [SAFE_X, row_y, WIDTH - SAFE_X, row_y + 120],
+                radius=22,
+                fill=card_rgb + (210,),
+                outline=(255, 255, 255, 35),
+                width=2,
+            )
+            draw.text((SAFE_X + 44, row_y + 60), f"0{b_i + 1}", fill=accent_rgb + (255,), font=fonts["num"], anchor="lm")
+            draw.text((SAFE_X + 145, row_y + 60), str(item.get("label", ""))[:20].upper(), fill=(255, 255, 255), font=fonts["label"], anchor="lm")
+            draw.text((WIDTH - SAFE_X - 36, row_y + 60), str(item.get("value", ""))[:10].upper(), fill=accent2_rgb + (235,), font=fonts["label"], anchor="rm")
+            row_y += 144
+        sub_y = row_y + 24
+
+    elif layout == "split_stat_card":
+        box_w = (CONTENT_W - 28) // 2
+        card_h = 300
+        left_val = str(bars[0]["value"]) if len(bars) >= 1 else hero_stat
+        left_lbl = str(bars[0]["label"])[:14].upper() if len(bars) >= 1 else cfg["label"]
+        right_val = str(bars[1]["value"]) if len(bars) >= 2 else f"{idx:02d}/{SLIDE_COUNT:02d}"
+        right_lbl = str(bars[1]["label"])[:14].upper() if len(bars) >= 2 else "RANK"
+
+        # Left glass box
+        draw.rounded_rectangle([SAFE_X, card_top, SAFE_X + box_w, card_top + card_h], radius=26, fill=card_rgb + (220,), outline=accent_rgb + (180,), width=2)
+        draw.text((SAFE_X + box_w // 2, card_top + 115), left_val.upper(), fill=accent_rgb + (255,), font=fonts["num"], anchor="mm")
+        draw.text((SAFE_X + box_w // 2, card_top + 210), left_lbl, fill=accent2_rgb + (220,), font=fonts["badge"], anchor="mm")
+
+        # Right glass box
+        rx = SAFE_X + box_w + 28
+        draw.rounded_rectangle([rx, card_top, rx + box_w, card_top + card_h], radius=26, fill=card_rgb + (220,), outline=(255, 255, 255, 65), width=2)
+        draw.text((rx + box_w // 2, card_top + 115), right_val.upper(), fill=(255, 255, 255), font=fonts["num"], anchor="mm")
+        draw.text((rx + box_w // 2, card_top + 210), right_lbl, fill=accent2_rgb + (220,), font=fonts["badge"], anchor="mm")
+
+        sub_y = card_top + card_h + 52
+
+    else:  # spotlight_metric
+        card_h = 340
+        draw.rounded_rectangle(
+            [SAFE_X, card_top, WIDTH - SAFE_X, card_top + card_h],
+            radius=30,
+            fill=card_rgb + (218,),
+            outline=accent_rgb + (200,),
             width=2,
         )
-        img = Image.alpha_composite(img, card)
-        draw = ImageDraw.Draw(img)
-        draw_shadow_text(draw, (540, 1115), wrapped_sub, font_sub, accent2_rgb, anchor="mm", align="center", spacing=18)
+        draw.text(
+            (WIDTH // 2, card_top + card_h // 2),
+            hero_stat.upper(),
+            fill=accent_rgb + (255,),
+            font=fonts["hero"],
+            anchor="mm",
+        )
+        sub_y = card_top + card_h + 52
 
-    # Refined bottom progress bar
-    bar_w = int((WIDTH - 192) * (idx / SLIDE_COUNT))
-    draw.rectangle([96, 1762, WIDTH - 96, 1770], fill=(255, 255, 255, 45))
-    draw.rectangle([96, 1762, 96 + bar_w, 1770], fill=accent_rgb + (255,))
+    # --- CLEAN SUPPORTING LINE (NO SOURCE ATTRIBUTION) ---
+    draw.multiline_text((SAFE_X, min(sub_y, HEIGHT - SAFE_BOTTOM - 120)), wrapped_sub, fill=accent2_rgb, font=fonts["sub"], spacing=12)
 
     img.convert("RGB").save(img_path, format="PNG")
     return img_path
@@ -519,33 +545,53 @@ def pick_audio_track() -> Path | None:
     if not SOUNDS_DIR.exists():
         return None
     tracks = list(SOUNDS_DIR.glob("*.mp3"))
-    if not tracks:
-        return None
-    return random.choice(tracks)
+    return random.choice(tracks) if tracks else None
 
 
 def compile_video(slides: list[Path], out_mp4: Path) -> Path:
-    list_file = OUT_DIR / "slides.txt"
-    lines = []
-    for s in slides:
-        lines.append(f"file '{s.resolve()}'")
-        lines.append(f"duration {SLIDE_DURATION}")
-    lines.append(f"file '{slides[-1].resolve()}'")
-    list_file.write_text("\n".join(lines))
+    """Renders 3s slides with subtle Ken Burns zoom (100% -> 105%) and 0.25s xfade transitions."""
+    frames_per_slide = SLIDE_DURATION * FPS
+    xfade_styles = ["slideleft", "fadeblack", "wipeleft", "smoothleft"]
 
+    inputs = []
+    filter_parts = []
+
+    for i, s in enumerate(slides):
+        inputs += ["-loop", "1", "-t", str(SLIDE_DURATION), "-i", str(s.resolve())]
+        # Slow Ken Burns zoom from 1.00 to 1.05
+        filter_parts.append(
+            f"[{i}:v]scale=1200:-1,"
+            f"zoompan=z='min(zoom+0.00055,1.05)':d={frames_per_slide}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS},"
+            f"setsar=1,format=yuv420p[v{i}]"
+        )
+
+    # Chain 0.25s xfade transitions
+    prev = "v0"
+    for i in range(1, len(slides)):
+        offset = round(i * (SLIDE_DURATION - TRANSITION_DUR), 2)
+        trans = xfade_styles[(i - 1) % len(xfade_styles)]
+        out_label = f"xf{i}"
+        filter_parts.append(
+            f"[{prev}][v{i}]xfade=transition={trans}:duration={TRANSITION_DUR}:offset={offset}[{out_label}]"
+        )
+        prev = out_label
+
+    total_sec = round(len(slides) * SLIDE_DURATION - (len(slides) - 1) * TRANSITION_DUR, 2)
     audio = pick_audio_track()
-    total_sec = SLIDE_COUNT * SLIDE_DURATION
+    audio_idx = len(slides)
 
-    cmd = ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(list_file)]
+    cmd = ["ffmpeg", "-y", *inputs]
     if audio:
         cmd += ["-stream_loop", "-1", "-i", str(audio)]
     else:
         cmd += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
 
     cmd += [
+        "-filter_complex", ";".join(filter_parts),
+        "-map", f"[{prev}]",
+        "-map", f"{audio_idx}:a",
         "-t", str(total_sec),
-        "-vf", f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=decrease,pad={WIDTH}:{HEIGHT}:(ow-iw)/2:(oh-ih)/2,format=yuv420p",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-r", "30",
+        "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-r", str(FPS),
         "-c:a", "aac", "-b:a", "192k", "-shortest",
         str(out_mp4),
     ]
@@ -608,9 +654,7 @@ if __name__ == "__main__":
     for i, s in enumerate(plan["slides"]):
         slide_paths.append(
             build_slide_image(
-                s["image_prompt"],
-                s["headline"],
-                s["subtext"],
+                s,
                 i + 1,
                 category,
                 themes[i % len(themes)],
