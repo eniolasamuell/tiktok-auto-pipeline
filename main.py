@@ -23,9 +23,10 @@ OUT_DIR = Path("output")
 OUT_DIR.mkdir(exist_ok=True)
 SOUNDS_DIR = Path("assets/sounds")
 
-SLIDE_COUNT = 10
-SLIDE_DURATION = 3       # 3 seconds per slide
-TRANSITION_DUR = 0.25    # 0.25s crisp xfade between slides
+SLIDE_COUNT = 7
+TITLE_SLIDE_DURATION = 3  # Slide 1 (Title): 3 seconds
+SLIDE_DURATION = 5        # Slides 2-7 (Content + Closing): 5 seconds each
+TRANSITION_DUR = 0.25     # 0.25s crisp xfade between slides
 FPS = 30
 WIDTH, HEIGHT = 1080, 1920
 
@@ -37,19 +38,28 @@ CONTENT_W = WIDTH - (SAFE_X * 2)
 
 WAT = timezone(timedelta(hours=1))
 NOW_WAT = datetime.now(WAT)
+IS_MONDAY = (NOW_WAT.weekday() == 0)
 
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-# Strict 50% European Football / 30% Global Music / 20% Afrobeats
+# Strict 50% European Football / 30% Global Music / 20% Afrobeats (Mon uses weekend results)
 CATEGORY_WEIGHTS = [
     ("european_football", 50),
     ("global_music", 30),
     ("afrobeats", 20),
 ]
 
+# Shared cross-topic layout pool so EVERY category can vary its design style
+SHARED_LAYOUTS = [
+    "diagonal_vs_split",
+    "weekend_scoreboard",
+    "editorial_spotlight_list",
+    "glass_release_chart",
+]
+
 CATEGORY_CONFIG = {
     "european_football": {
-        "niche": "European Football (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League) positive records, milestones, tactics, and verified match facts",
+        "niche": "European Football (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Champions League) positive records, milestones, tactics, head-to-head comparisons, and verified match facts",
         "label": "EUROPEAN FOOTBALL",
         "bg_style": (
             "artistic luxury editorial texture, dark marble veining, architectural stadium glass, "
@@ -60,6 +70,7 @@ CATEGORY_CONFIG = {
             "tactical_split",
             "record_spotlight",
             "fixture_list",
+            *SHARED_LAYOUTS,
         ],
     },
     "global_music": {
@@ -74,6 +85,7 @@ CATEGORY_CONFIG = {
             "vinyl_spotlight",
             "equalizer_bars",
             "dual_chart_split",
+            *SHARED_LAYOUTS,
         ],
     },
     "afrobeats": {
@@ -88,6 +100,7 @@ CATEGORY_CONFIG = {
             "crossover_split",
             "stage_spotlight",
             "rhythm_list",
+            *SHARED_LAYOUTS,
         ],
     },
 }
@@ -251,10 +264,13 @@ def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def pick_category() -> str:
+def pick_category() -> tuple[str, bool]:
+    """Returns (category, is_weekend_results). Only Mondays run Top Europe Weekend Match Results."""
+    if IS_MONDAY:
+        return "european_football", True
     categories = [c[0] for c in CATEGORY_WEIGHTS]
     weights = [c[1] for c in CATEGORY_WEIGHTS]
-    return random.choices(categories, weights=weights, k=1)[0]
+    return random.choices(categories, weights=weights, k=1)[0], False
 
 
 def _call_openai_compat(url: str, api_key: str, model: str, prompt: str) -> str:
@@ -275,16 +291,37 @@ def _call_openai_compat(url: str, api_key: str, model: str, prompt: str) -> str:
     return resp.json()["choices"][0]["message"]["content"].strip()
 
 
-def generate_verified_plan(category: str) -> dict:
+def generate_verified_plan(category: str, is_weekend_results: bool = False) -> dict:
     cfg = CATEGORY_CONFIG[category]
     today_str = NOW_WAT.strftime("%A, %B %d, %Y at %I:%M %p WAT")
+
+    if is_weekend_results:
+        special_instruction = (
+            "SPECIAL MONDAY EDITION: Create a 'TOP EUROPE WEEKEND MATCH RESULTS' recap covering "
+            "the most recent weekend fixtures across the Premier League, La Liga, Serie A, Bundesliga, "
+            "and Ligue 1. Every scoreline must be 100% factual and verified. Format each content slide's bars "
+            "list with 3 to 5 match entries where label='HOME VS AWAY' (short club names) and value='2 - 1'."
+        )
+    else:
+        special_instruction = (
+            "Pick one fresh, uplifting, authentic, and verified topic. Include variety—milestones, "
+            "records, head-to-head 'This vs That' comparisons, countdowns, or curated lists."
+        )
+
     prompt = f"""
-You are a senior sports and music editor creating a 10-slide vertical TikTok video (30 seconds total).
+You are a senior sports and music editor creating a 7-slide vertical TikTok video (slide 1 is 3s title cover, slides 2-7 are 5s each).
 Current date/time: {today_str}
 Category: {cfg["label"]}
 Niche focus: {cfg["niche"]}
 
-Pick one fresh, uplifting, authentic, and verified topic. Every single stat, name, score, date, chart position, and claim MUST be 100% factual and accurate. Do NOT guess, exaggerate, or invent any statistic or quote.
+{special_instruction}
+
+Every single stat, name, score, date, chart position, and claim MUST be 100% factual and accurate. Do NOT guess, exaggerate, or invent any statistic or quote.
+
+SLIDE STRUCTURE (EXACTLY 7 SLIDES):
+- Slide 1 (TITLE SLIDE): A punchy, curiosity-driven cover headline introducing the topic and a short 1-sentence subtitle.
+- Slides 2 to 6 (CONTENT SLIDES): 5 distinct verified facts, milestones, comparisons, or match results.
+- Slide 7 (CLOSING SLIDE): A positive closing wrap-up headline (e.g., "THANKS FOR WATCHING" or "MORE STATS DAILY") and a short sentence inviting viewers to follow for more.
 
 STRICT CONTENT, TONE & SAFETY RULES:
 - Family-friendly and suitable for ALL age groups.
@@ -295,12 +332,12 @@ STRICT CONTENT, TONE & SAFETY RULES:
 - NO political content, NO banter, NO explicit content, NO copyrighted lyrics, NO trademarked logos.
 - NO people's faces or realistic human figures in any image_prompt.
 - NO yellow, orange, or pink colors in any image_prompt.
-- Exactly 10 slides.
+- Exactly {SLIDE_COUNT} slides.
 - For each slide, include:
   - headline: 2 to 5 bold words
   - subtext: 7 to 12 words forming one complete, accurate sentence with proper punctuation.
   - hero_stat: A short key number or highlight (e.g., "15 GOALS", "2026", "40M+", "#1").
-  - bars: List of 2-3 short label/value/percent items for chart slides (label max 16 chars, value max 10 chars, percent 30-100).
+  - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard slides (label max 20 chars, value max 10 chars, percent 30-100).
   - image_prompt: Unique luxury dark textured background matching the slide fact.
 
 Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
@@ -316,7 +353,9 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
       "bars": [
         {{"label": "ITEM ONE", "value": "95", "percent": 95}},
         {{"label": "ITEM TWO", "value": "82", "percent": 82}},
-        {{"label": "ITEM THREE", "value": "74", "percent": 74}}
+        {{"label": "ITEM THREE", "value": "74", "percent": 74}},
+        {{"label": "ITEM FOUR", "value": "68", "percent": 68}},
+        {{"label": "ITEM FIVE", "value": "61", "percent": 61}}
       ],
       "image_prompt": "Artistic luxury dark textured background, NO people, NO text, NO yellow/orange/pink"
     }}
@@ -509,15 +548,18 @@ def load_fonts():
         reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
         return {
             "badge": ImageFont.truetype(bold, 25),
+            "cta": ImageFont.truetype(bold, 42),
             "head": ImageFont.truetype(bold, 72),
+            "hero_xl": ImageFont.truetype(bold, 92),
             "hero": ImageFont.truetype(bold, 118),
             "sub": ImageFont.truetype(reg, 38),
-            "label": ImageFont.truetype(bold, 30),
-            "num": ImageFont.truetype(bold, 54),
+            "label": ImageFont.truetype(bold, 28),
+            "num": ImageFont.truetype(bold, 50),
+            "vs": ImageFont.truetype(bold, 58),
         }
     except OSError:
         f = ImageFont.load_default()
-        return {k: f for k in ("badge", "head", "hero", "sub", "label", "num")}
+        return {k: f for k in ("badge", "cta", "head", "hero_xl", "hero", "sub", "label", "num", "vs")}
 
 
 def build_slide_image(
@@ -525,6 +567,7 @@ def build_slide_image(
     idx: int,
     category: str,
     theme: dict,
+    theme2: dict,
     texture_style: str,
     layout: str,
 ) -> Path:
@@ -533,6 +576,7 @@ def build_slide_image(
     card_rgb = hex_to_rgb(theme["card"])
     accent_rgb = hex_to_rgb(theme["accent"])
     accent2_rgb = hex_to_rgb(theme["accent2"])
+    alt_accent_rgb = hex_to_rgb(theme2["accent"])
 
     headline = slide_data["headline"]
     subtext = slide_data["subtext"]
@@ -599,20 +643,208 @@ def build_slide_image(
         anchor="rm",
     )
 
-    # --- BOLD HEADLINE + ACCENT UNDERLINE ---
-    head_y = pill_y + 105
-    wrapped_head = "\n".join(textwrap.wrap(headline.upper(), width=14))
-    draw.multiline_text((SAFE_X, head_y), wrapped_head, fill=(255, 255, 255), font=fonts["head"], spacing=12)
+    # --- DEDICATED SLIDE 1: TITLE COVER ---
+    if layout == "title_cover":
+        title_text = "\n".join(textwrap.wrap(headline.upper(), width=12))
+        title_y = int(HEIGHT * 0.34)
+        draw.multiline_text(
+            (WIDTH // 2, title_y),
+            title_text,
+            fill=(255, 255, 255),
+            font=fonts["hero_xl"],
+            spacing=18,
+            anchor="ma",
+            align="center",
+        )
+        tb = draw.multiline_textbbox((WIDTH // 2, title_y), title_text, font=fonts["hero_xl"], spacing=18, anchor="ma", align="center")
+        div_y = tb[3] + 44
+        draw.rounded_rectangle([WIDTH // 2 - 110, div_y, WIDTH // 2 + 110, div_y + 10], radius=5, fill=accent_rgb + (255,))
+        wrapped_sub = "\n".join(textwrap.wrap(subtext, width=28))
+        draw.multiline_text(
+            (WIDTH // 2, div_y + 52),
+            wrapped_sub,
+            fill=accent2_rgb,
+            font=fonts["sub"],
+            spacing=14,
+            anchor="ma",
+            align="center",
+        )
+        img.convert("RGB").save(img_path, format="PNG")
+        return img_path
 
-    bbox = draw.multiline_textbbox((SAFE_X, head_y), wrapped_head, font=fonts["head"], spacing=12)
-    bar_y = bbox[3] + 22
+    # --- DEDICATED SLIDE 7: CLOSING + FOLLOW FOR MORE ---
+    if layout == "closing_cta":
+        close_text = "\n".join(textwrap.wrap(headline.upper(), width=12))
+        close_y = int(HEIGHT * 0.32)
+        draw.multiline_text(
+            (WIDTH // 2, close_y),
+            close_text,
+            fill=(255, 255, 255),
+            font=fonts["hero_xl"],
+            spacing=16,
+            anchor="ma",
+            align="center",
+        )
+        cb = draw.multiline_textbbox((WIDTH // 2, close_y), close_text, font=fonts["hero_xl"], spacing=16, anchor="ma", align="center")
+        sub_y = cb[3] + 44
+        wrapped_sub = "\n".join(textwrap.wrap(subtext, width=28))
+        draw.multiline_text(
+            (WIDTH // 2, sub_y),
+            wrapped_sub,
+            fill=accent2_rgb,
+            font=fonts["sub"],
+            spacing=14,
+            anchor="ma",
+            align="center",
+        )
+        sb = draw.multiline_textbbox((WIDTH // 2, sub_y), wrapped_sub, font=fonts["sub"], spacing=14, anchor="ma", align="center")
+        btn_y = min(sb[3] + 84, HEIGHT - SAFE_BOTTOM - 140)
+        btn_w, btn_h = 560, 108
+        bx1, bx2 = (WIDTH - btn_w) // 2, (WIDTH + btn_w) // 2
+        draw.rounded_rectangle(
+            [bx1, btn_y, bx2, btn_y + btn_h],
+            radius=54,
+            fill=accent_rgb + (255,),
+        )
+        draw.text(
+            (WIDTH // 2, btn_y + btn_h // 2),
+            "FOLLOW FOR MORE",
+            fill=base_rgb + (255,),
+            font=fonts["cta"],
+            anchor="mm",
+        )
+        img.convert("RGB").save(img_path, format="PNG")
+        return img_path
+
+    # --- CONTENT SLIDES (2-6): BOLD HEADLINE + ACCENT UNDERLINE ---
+    head_y = pill_y + 100
+    head_font = fonts["hero_xl"] if layout == "editorial_spotlight_list" else fonts["head"]
+    wrapped_head = "\n".join(textwrap.wrap(headline.upper(), width=12 if layout == "editorial_spotlight_list" else 14))
+    draw.multiline_text((SAFE_X, head_y), wrapped_head, fill=(255, 255, 255), font=head_font, spacing=10)
+
+    bbox = draw.multiline_textbbox((SAFE_X, head_y), wrapped_head, font=head_font, spacing=10)
+    bar_y = bbox[3] + 20
     draw.rounded_rectangle([SAFE_X, bar_y, SAFE_X + 140, bar_y + 8], radius=4, fill=accent_rgb + (255,))
 
-    card_top = bar_y + 52
+    card_top = bar_y + 44
     wrapped_sub = "\n".join(textwrap.wrap(subtext, width=32))
 
-    # --- CATEGORY-SPECIFIC DESIGN TYPES ---
-    if layout in ("scoreboard_bars", "equalizer_bars", "pulse_bars") and len(bars) >= 2:
+    # --- CATEGORY & CROSS-TOPIC LAYOUT FAMILIES ---
+    if layout == "diagonal_vs_split":
+        split_h = 470
+        split_bottom = min(card_top + split_h, HEIGHT - SAFE_BOTTOM - 125)
+        draw.polygon(
+            [(SAFE_X, card_top), (WIDTH - SAFE_X, card_top), (SAFE_X, split_bottom)],
+            fill=accent_rgb + (38,),
+        )
+        draw.polygon(
+            [(WIDTH - SAFE_X, card_top), (WIDTH - SAFE_X, split_bottom), (SAFE_X, split_bottom)],
+            fill=alt_accent_rgb + (42,),
+        )
+        draw.rounded_rectangle(
+            [SAFE_X, card_top, WIDTH - SAFE_X, split_bottom],
+            radius=24,
+            outline=accent_rgb + (180,),
+            width=2,
+        )
+        draw.line([(SAFE_X, split_bottom), (WIDTH - SAFE_X, card_top)], fill=(255, 255, 255, 190), width=4)
+
+        left_lbl = str(bars[0]["label"])[:15].upper() if len(bars) >= 1 else "OPTION A"
+        left_val = str(bars[0]["value"])[:10].upper() if len(bars) >= 1 else hero_stat
+        right_lbl = str(bars[1]["label"])[:15].upper() if len(bars) >= 2 else "OPTION B"
+        right_val = str(bars[1]["value"])[:10].upper() if len(bars) >= 2 else f"{idx:02d}"
+
+        draw.text((SAFE_X + 36, card_top + 68), left_val, fill=(255, 255, 255), font=fonts["num"], anchor="lm")
+        draw.text((SAFE_X + 36, card_top + 128), left_lbl, fill=accent_rgb + (255,), font=fonts["label"], anchor="lm")
+
+        draw.text((WIDTH - SAFE_X - 36, split_bottom - 128), right_val, fill=(255, 255, 255), font=fonts["num"], anchor="rm")
+        draw.text((WIDTH - SAFE_X - 36, split_bottom - 68), right_lbl, fill=alt_accent_rgb + (255,), font=fonts["label"], anchor="rm")
+
+        cx, cy = WIDTH // 2, (card_top + split_bottom) // 2
+        draw.ellipse([cx - 64, cy - 64, cx + 64, cy + 64], fill=card_rgb + (248,), outline=(255, 255, 255, 240), width=3)
+        draw.text((cx, cy), "VS", fill=accent2_rgb + (255,), font=fonts["vs"], anchor="mm")
+        sub_y = split_bottom + 42
+
+    elif layout == "weekend_scoreboard":
+        row_y = card_top
+        rows = bars[:5] if bars else [{"label": headline, "value": hero_stat}]
+        row_h = 84
+        for item in rows:
+            raw_lbl = str(item.get("label", ""))[:22].upper()
+            val = str(item.get("value", ""))[:9].upper()
+            if " VS " in raw_lbl:
+                home, away = raw_lbl.split(" VS ", 1)
+            else:
+                home, away = raw_lbl, ""
+
+            draw.rounded_rectangle(
+                [SAFE_X, row_y, WIDTH - SAFE_X, row_y + row_h],
+                radius=14,
+                fill=card_rgb + (222,),
+                outline=accent_rgb + (130,),
+                width=2,
+            )
+            box_w = 152
+            cx = WIDTH // 2
+            draw.rounded_rectangle(
+                [cx - box_w // 2, row_y + 12, cx + box_w // 2, row_y + row_h - 12],
+                radius=10,
+                fill=accent_rgb + (235,),
+            )
+            draw.text((cx, row_y + row_h // 2), val, fill=base_rgb + (255,), font=fonts["label"], anchor="mm")
+            if away:
+                draw.text((cx - box_w // 2 - 20, row_y + row_h // 2), home[:10], fill=(255, 255, 255), font=fonts["label"], anchor="rm")
+                draw.text((cx + box_w // 2 + 20, row_y + row_h // 2), away[:10], fill=(255, 255, 255), font=fonts["label"], anchor="lm")
+            else:
+                draw.text((SAFE_X + 26, row_y + row_h // 2), home[:14], fill=(255, 255, 255), font=fonts["label"], anchor="lm")
+            row_y += row_h + 16
+        sub_y = row_y + 18
+
+    elif layout == "editorial_spotlight_list":
+        items = bars[:5] if bars else [{"label": headline, "value": hero_stat}]
+        row_h = 84
+        card_bottom = min(card_top + 28 + len(items) * row_h, HEIGHT - SAFE_BOTTOM - 125)
+        draw.rounded_rectangle(
+            [SAFE_X, card_top, WIDTH - SAFE_X, card_bottom],
+            radius=24,
+            fill=card_rgb + (224,),
+            outline=accent_rgb + (185,),
+            width=2,
+        )
+        for b_i, item in enumerate(items):
+            ry = card_top + 20 + b_i * row_h
+            draw.text((SAFE_X + 34, ry + 36), f"{b_i + 1}.", fill=accent_rgb + (255,), font=fonts["label"], anchor="lm")
+            draw.text((SAFE_X + 84, ry + 36), str(item.get("label", ""))[:20].upper(), fill=(255, 255, 255), font=fonts["label"], anchor="lm")
+            draw.text((WIDTH - SAFE_X - 30, ry + 36), str(item.get("value", ""))[:9].upper(), fill=accent2_rgb + (235,), font=fonts["label"], anchor="rm")
+            if b_i < len(items) - 1:
+                draw.line([(SAFE_X + 30, ry + row_h - 6), (WIDTH - SAFE_X - 30, ry + row_h - 6)], fill=(255, 255, 255, 28), width=1)
+        sub_y = card_bottom + 34
+
+    elif layout == "glass_release_chart":
+        items = bars[:5] if bars else [{"label": headline, "value": hero_stat}]
+        frame_bottom = min(card_top + 36 + len(items) * 90, HEIGHT - SAFE_BOTTOM - 120)
+        draw.rounded_rectangle(
+            [SAFE_X - 10, card_top - 10, WIDTH - SAFE_X + 10, frame_bottom + 10],
+            radius=30,
+            fill=(255, 255, 255, 10),
+            outline=accent_rgb + (155,),
+            width=2,
+        )
+        ry = card_top + 12
+        for item in items:
+            draw.rounded_rectangle(
+                [SAFE_X + 12, ry, WIDTH - SAFE_X - 12, ry + 72],
+                radius=36,
+                fill=card_rgb + (232,),
+                outline=(255, 255, 255, 45),
+                width=1,
+            )
+            draw.text((SAFE_X + 44, ry + 36), str(item.get("label", ""))[:20].upper(), fill=(255, 255, 255), font=fonts["label"], anchor="lm")
+            draw.text((WIDTH - SAFE_X - 44, ry + 36), str(item.get("value", ""))[:9].upper(), fill=accent_rgb + (255,), font=fonts["label"], anchor="rm")
+            ry += 88
+        sub_y = frame_bottom + 34
+
+    elif layout in ("scoreboard_bars", "equalizer_bars", "pulse_bars") and len(bars) >= 2:
         card_bottom = min(card_top + 460, HEIGHT - SAFE_BOTTOM - 120)
         draw.rounded_rectangle(
             [SAFE_X, card_top, WIDTH - SAFE_X, card_bottom],
@@ -645,7 +877,7 @@ def build_slide_image(
                     sx = SAFE_X + 36 + sg * (seg_w + 6)
                     col = accent_rgb + (255,) if sg < filled_segs else (255, 255, 255, 30)
                     draw.rounded_rectangle([sx, track_y, sx + seg_w, track_y + 24], radius=4, fill=col)
-            else:  # equalizer_bars
+            else:
                 draw.rounded_rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + track_w, track_y + 22], radius=11, fill=(255, 255, 255, 35))
                 draw.rounded_rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + fill_w, track_y + 22], radius=11, fill=accent_rgb + (255,))
         sub_y = card_bottom + 42
@@ -717,7 +949,7 @@ def build_slide_image(
         sub_y = card_top + card_h + 52
 
     # --- CLEAN SUPPORTING LINE (NO SOURCE ATTRIBUTION) ---
-    draw.multiline_text((SAFE_X, min(sub_y, HEIGHT - SAFE_BOTTOM - 120)), wrapped_sub, fill=accent2_rgb, font=fonts["sub"], spacing=12)
+    draw.multiline_text((SAFE_X, min(sub_y, HEIGHT - SAFE_BOTTOM - 115)), wrapped_sub, fill=accent2_rgb, font=fonts["sub"], spacing=12)
 
     img.convert("RGB").save(img_path, format="PNG")
     return img_path
@@ -730,33 +962,36 @@ def pick_audio_track() -> Path | None:
     return random.choice(tracks) if tracks else None
 
 
-def compile_video(slides: list[Path], out_mp4: Path) -> Path:
-    """Renders 3s slides with subtle Ken Burns zoom (100% -> 105%) and 0.25s xfade transitions."""
-    frames_per_slide = SLIDE_DURATION * FPS
+def compile_video(slides: list[Path], durations: list[int], out_mp4: Path) -> Path:
+    """Renders slide 1 at 3s and slides 2-7 at 5s each with Ken Burns zoom and 0.25s xfade."""
     xfade_styles = ["slideleft", "fadeblack", "wipeleft", "smoothleft"]
 
     inputs = []
     filter_parts = []
 
-    for i, s in enumerate(slides):
-        inputs += ["-loop", "1", "-t", str(SLIDE_DURATION), "-i", str(s.resolve())]
+    for i, (s, dur) in enumerate(zip(slides, durations)):
+        frames = dur * FPS
+        zoom_step = round(0.05 / max(1, frames), 6)
+        inputs += ["-loop", "1", "-t", str(dur), "-i", str(s.resolve())]
         filter_parts.append(
             f"[{i}:v]scale=1200:-1,"
-            f"zoompan=z='min(zoom+0.00055,1.05)':d={frames_per_slide}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS},"
+            f"zoompan=z='min(zoom+{zoom_step},1.05)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS},"
             f"setsar=1,format=yuv420p[v{i}]"
         )
 
     prev = "v0"
+    running_offset = durations[0]
     for i in range(1, len(slides)):
-        offset = round(i * (SLIDE_DURATION - TRANSITION_DUR), 2)
+        offset = round(running_offset - TRANSITION_DUR, 2)
         trans = xfade_styles[(i - 1) % len(xfade_styles)]
         out_label = f"xf{i}"
         filter_parts.append(
             f"[{prev}][v{i}]xfade=transition={trans}:duration={TRANSITION_DUR}:offset={offset}[{out_label}]"
         )
         prev = out_label
+        running_offset = offset + durations[i]
 
-    total_sec = round(len(slides) * SLIDE_DURATION - (len(slides) - 1) * TRANSITION_DUR, 2)
+    total_sec = round(sum(durations) - (len(slides) - 1) * TRANSITION_DUR, 2)
     audio = pick_audio_track()
     audio_idx = len(slides)
 
@@ -817,10 +1052,11 @@ def send_to_webhook(video_path: Path, plan: dict):
 
 
 if __name__ == "__main__":
-    category = pick_category()
-    print(f"[{NOW_WAT.isoformat()}] Selected category: {category}")
+    category, is_weekend_results = pick_category()
+    mode_tag = " [MONDAY WEEKEND RESULTS]" if is_weekend_results else ""
+    print(f"[{NOW_WAT.isoformat()}] Selected category: {category}{mode_tag}")
 
-    plan = generate_verified_plan(category)
+    plan = generate_verified_plan(category, is_weekend_results=is_weekend_results)
     print(f"Verified topic: {plan['topic']}")
 
     themes = THEMES.copy()
@@ -831,18 +1067,31 @@ if __name__ == "__main__":
     random.shuffle(layouts)
 
     slide_paths = []
+    slide_durations = []
     for i, s in enumerate(plan["slides"]):
+        slide_num = i + 1
+        if slide_num == 1:
+            chosen_layout = "title_cover"
+            slide_durations.append(TITLE_SLIDE_DURATION)
+        elif slide_num == SLIDE_COUNT:
+            chosen_layout = "closing_cta"
+            slide_durations.append(SLIDE_DURATION)
+        else:
+            chosen_layout = "weekend_scoreboard" if is_weekend_results else layouts[i % len(layouts)]
+            slide_durations.append(SLIDE_DURATION)
+
         slide_paths.append(
             build_slide_image(
                 s,
-                i + 1,
+                slide_num,
                 category,
                 themes[i % len(themes)],
+                themes[(i + 5) % len(themes)],
                 textures[i % len(textures)],
-                layouts[i % len(layouts)],
+                chosen_layout,
             )
         )
 
     output_mp4 = OUT_DIR / "final_tiktok.mp4"
-    compile_video(slide_paths, output_mp4)
+    compile_video(slide_paths, slide_durations, output_mp4)
     send_to_webhook(output_mp4, plan)
