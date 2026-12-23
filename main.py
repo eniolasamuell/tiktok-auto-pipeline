@@ -339,12 +339,12 @@ def generate_verified_plan(
         )
     elif music_mode == "artists_to_listen":
         special_instruction = (
-            "MUSIC EDITION — ARTISTS YOU SHOULD LISTEN TO (NO MILESTONES, NO STYLE/TRACK DESCRIPTIONS):\n"
+            "MUSIC EDITION — ARTISTS YOU SHOULD LISTEN TO (NO MILESTONES, NO STYLE/TRACK DESCRIPTIONS, NO TAGLINES):\n"
             "- Slide 1 (TITLE SLIDE): Headline introducing 5 artists you should listen to (e.g., 'ARTISTS TO LISTEN TO').\n"
             "- Slides 2 to 6: Spotlight 5 distinct, real artists from this category (one artist per slide).\n"
             "- On each content slide (slides 2 to 6), `headline` MUST be the exact spelled artist stage name.\n"
-            "- Do NOT describe the artist's style, genre, or individual tracks in `subtext` — keep `subtext` strictly "
-            "to a clean, minimal label like 'Notable songs to explore.' or leave it short and neutral.\n"
+            "- Set `subtext` to an EMPTY STRING '' on slides 2 to 6. Do NOT include any tagline, style, genre, "
+            "or track description (no 'Notable songs to explore', no descriptions).\n"
             "- In `bars`, list EXACTLY 5 real, verified notable songs by that artist (UNORDERED — do NOT include numbers "
             "like '1.', '#1', rankings, years, or chart positions; set label = exact song title, value = '').\n"
             "- Verify EVERY artist stage name and ALL 5 song titles against popular reputable music sources with full integrity. "
@@ -409,7 +409,7 @@ STRICT CONTENT, TONE & SAFETY RULES:
 - Exactly {SLIDE_COUNT} slides.
 - For each slide, include:
   - headline: 2 to 5 bold words
-  - subtext: 7 to 12 words forming one clear, complete, accurate sentence with proper punctuation (except slide 7: "Follow for more." and artists_to_listen slides 2-6: "Notable songs to explore.").
+  - subtext: 7 to 12 words forming one clear, complete, accurate sentence with proper punctuation (except slide 7: "Follow for more." and artists_to_listen slides 2-6: "").
   - hero_stat: A short key number, letter, or highlight (e.g., "B", "15 GOALS", "2026", "#1").
   - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard/timeline/VS/songs slides (label max 24 chars, value max 12 chars, percent 30-100).
   - image_prompt: Unique luxury dark textured background matching the slide fact.
@@ -492,6 +492,9 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
         plan["slides"][0]["headline"] = "THIS OR THAT"
     elif music_mode == "music_trivia":
         plan["slides"][0]["headline"] = "MUSIC TRIVIA"
+    elif music_mode == "artists_to_listen":
+        for s_i in range(1, SLIDE_COUNT - 1):
+            plan["slides"][s_i]["subtext"] = ""
     return plan
 
 
@@ -723,7 +726,7 @@ def build_slide_image(
     fonts = load_fonts()
 
     # --- TOP & BOTTOM BROADCAST PROGRESS BARS ---
-    top_fill = int(WIDTH * (idx / SLIDE_COUNT))
+    top_fill = WIDTH if music_mode == "artists_to_listen" else int(WIDTH * (idx / SLIDE_COUNT))
     draw.rectangle([0, 0, WIDTH, 10], fill=(255, 255, 255, 30))
     draw.rectangle([0, 0, top_fill, 10], fill=accent_rgb + (255,))
     draw.rectangle([SAFE_X, HEIGHT - SAFE_BOTTOM + 40, WIDTH - SAFE_X, HEIGHT - SAFE_BOTTOM + 44], fill=accent_rgb + (90,))
@@ -844,10 +847,10 @@ def build_slide_image(
 
     # --- CATEGORY & CROSS-TOPIC LAYOUT FAMILIES ---
     if layout == "artist_songs_list":
-        # Clean unordered list of 5 notable songs (no numbers, no rankings, no style/track blurb)
+        # Clean unordered list of 5 notable songs (no numbers, no rankings, no tagline)
         songs = bars[:5] if bars else [{"label": headline}]
-        row_h = 92
-        card_bottom = min(card_top + 44 + len(songs) * row_h, HEIGHT - SAFE_BOTTOM - 125)
+        row_h = 98
+        card_bottom = min(card_top + 48 + len(songs) * row_h, HEIGHT - SAFE_BOTTOM - 80)
         draw.rounded_rectangle(
             [SAFE_X, card_top, WIDTH - SAFE_X, card_bottom],
             radius=28,
@@ -857,14 +860,14 @@ def build_slide_image(
         )
         for b_i, item in enumerate(songs):
             ry = card_top + 24 + b_i * row_h
-            cy = ry + row_h // 2 - 4
+            cy = ry + row_h // 2
             # Subtle unordered bullet dot
             draw.ellipse([SAFE_X + 42, cy - 7, SAFE_X + 56, cy + 7], fill=accent_rgb + (255,))
             song_title = str(item.get("label", ""))[:28].upper()
             draw.text((SAFE_X + 82, cy), song_title, fill=(255, 255, 255), font=fonts["song"], anchor="lm")
             if b_i < len(songs) - 1:
                 draw.line([(SAFE_X + 40, ry + row_h - 4), (WIDTH - SAFE_X - 40, ry + row_h - 4)], fill=(255, 255, 255, 28), width=1)
-        sub_y = card_bottom + 36
+        sub_y = None
 
     elif layout == "editorial_timeline":
         items = bars[:5] if bars else [{"label": headline, "value": hero_stat or "FACT"}]
@@ -1153,8 +1156,9 @@ def build_slide_image(
         )
         sub_y = card_top + card_h + 52
 
-    # --- CLEAN SUPPORTING LINE (NO SOURCE ATTRIBUTION) ---
-    draw.multiline_text((SAFE_X, min(sub_y, HEIGHT - SAFE_BOTTOM - 115)), wrapped_sub, fill=accent2_rgb, font=fonts["sub"], spacing=12)
+    # --- CLEAN SUPPORTING LINE (NO SOURCE ATTRIBUTION, OMITTED FOR artists_to_listen) ---
+    if sub_y is not None and wrapped_sub.strip():
+        draw.multiline_text((SAFE_X, min(sub_y, HEIGHT - SAFE_BOTTOM - 115)), wrapped_sub, fill=accent2_rgb, font=fonts["sub"], spacing=12)
 
     img.convert("RGB").save(img_path, format="PNG")
     return img_path
