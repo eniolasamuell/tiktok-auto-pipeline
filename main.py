@@ -55,6 +55,7 @@ SHARED_LAYOUTS = [
     "weekend_scoreboard",
     "editorial_spotlight_list",
     "glass_release_chart",
+    "editorial_timeline",
 ]
 
 CATEGORY_CONFIG = {
@@ -264,13 +265,18 @@ def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
 
 
-def pick_category() -> tuple[str, bool]:
-    """Returns (category, is_weekend_results). Only Mondays run Top Europe Weekend Match Results."""
+def pick_category() -> tuple[str, bool, bool]:
+    """Returns (category, is_weekend_results, is_this_or_that).
+    - Mondays: strictly European Football Weekend Match Results.
+    - Tue-Sun: 50% Football (of which 25% is 'This or That'), 30% Global Music, 20% Afrobeats.
+    """
     if IS_MONDAY:
-        return "european_football", True
+        return "european_football", True, False
     categories = [c[0] for c in CATEGORY_WEIGHTS]
     weights = [c[1] for c in CATEGORY_WEIGHTS]
-    return random.choices(categories, weights=weights, k=1)[0], False
+    category = random.choices(categories, weights=weights, k=1)[0]
+    is_this_or_that = (category == "european_football" and random.random() < 0.25)
+    return category, False, is_this_or_that
 
 
 def _call_openai_compat(url: str, api_key: str, model: str, prompt: str) -> str:
@@ -291,21 +297,35 @@ def _call_openai_compat(url: str, api_key: str, model: str, prompt: str) -> str:
     return resp.json()["choices"][0]["message"]["content"].strip()
 
 
-def generate_verified_plan(category: str, is_weekend_results: bool = False) -> dict:
+def generate_verified_plan(
+    category: str,
+    is_weekend_results: bool = False,
+    is_this_or_that: bool = False,
+) -> dict:
     cfg = CATEGORY_CONFIG[category]
     today_str = NOW_WAT.strftime("%A, %B %d, %Y at %I:%M %p WAT")
 
     if is_weekend_results:
         special_instruction = (
-            "SPECIAL MONDAY EDITION: Create a 'TOP EUROPE WEEKEND MATCH RESULTS' recap covering "
-            "the most recent weekend fixtures across the Premier League, La Liga, Serie A, Bundesliga, "
-            "and Ligue 1. Every scoreline must be 100% factual and verified. Format each content slide's bars "
-            "list with 3 to 5 match entries where label='HOME VS AWAY' (short club names) and value='2 - 1'."
+            "SPECIAL MONDAY EDITION — THOROUGH RESEARCH REQUIRED: Create a 'TOP EUROPE WEEKEND MATCH RESULTS' "
+            "recap covering the actual matches played over the just-ended weekend across the Premier League, "
+            "La Liga, Serie A, Bundesliga, and Ligue 1. Double-check every club pairing and final scoreline "
+            "before including it so every single result is 100% factual and verified. Do NOT guess or invent "
+            "any fixture or score. Format each content slide's bars list with 3 to 5 match entries where "
+            "label='HOME VS AWAY' (short club names) and value='2 - 1'."
+        )
+    elif is_this_or_that:
+        special_instruction = (
+            "SPECIAL FOOTBALL 'THIS OR THAT' EDITION: Create an engaging, strictly neutral head-to-head "
+            "'THIS VS THAT' comparison series across European football (e.g., player vs player, club vs club, "
+            "or stadium/era vs era). Keep both sides respectful and factual—never insult or disparage either side. "
+            "For each content slide (slides 2-6), put the two opposing options as the first two items in `bars` "
+            "(item 0 = left option, item 1 = right option) with short clear labels and verified key stats as values."
         )
     else:
         special_instruction = (
-            "Pick one fresh, uplifting, authentic, and verified topic. Include variety—milestones, "
-            "records, head-to-head 'This vs That' comparisons, countdowns, or curated lists."
+            "Pick one fresh, uplifting, authentic, and thoroughly researched topic. Include variety—milestones, "
+            "records, timelines, countdowns, or curated lists."
         )
 
     prompt = f"""
@@ -316,12 +336,15 @@ Niche focus: {cfg["niche"]}
 
 {special_instruction}
 
-Every single stat, name, score, date, chart position, and claim MUST be 100% factual and accurate. Do NOT guess, exaggerate, or invent any statistic or quote.
+RESEARCH, CLARITY & ACCURACY STANDARD:
+- Thoroughly research the topic before writing. Every single stat, name, score, date, chart position, and claim MUST be 100% factual and verified.
+- Write clearly, naturally, and concisely so any viewer understands the point immediately on a 5-second slide.
+- Do NOT guess, exaggerate, or invent any statistic or quote.
 
 SLIDE STRUCTURE (EXACTLY 7 SLIDES):
 - Slide 1 (TITLE SLIDE): A punchy, curiosity-driven cover headline introducing the topic and a short 1-sentence subtitle.
-- Slides 2 to 6 (CONTENT SLIDES): 5 distinct verified facts, milestones, comparisons, or match results.
-- Slide 7 (CLOSING SLIDE): A positive closing wrap-up headline (e.g., "THANKS FOR WATCHING" or "MORE STATS DAILY") and a short sentence inviting viewers to follow for more.
+- Slides 2 to 6 (CONTENT SLIDES): 5 distinct, well-written, verified facts, milestones, comparisons, or match results.
+- Slide 7 (CLOSING SLIDE): Use headline="THANKS FOR WATCHING" and subtext="Follow for more.".
 
 STRICT CONTENT, TONE & SAFETY RULES:
 - Family-friendly and suitable for ALL age groups.
@@ -329,26 +352,27 @@ STRICT CONTENT, TONE & SAFETY RULES:
 - NEUTRALITY: Stay 100% neutral. Never favor one single club, league, or artist. Rotate subjects broadly across the video.
 - NO BAD NEWS OR CRITICISM: Never bad-mouth, criticize, mock, or compare players, clubs, or artists negatively. Avoid injuries, losses, bans, tragedies, deaths, scandals, arrests, lawsuits, feuds, controversies, or negative gossip.
 - NO SOURCE ATTRIBUTION: Do NOT include data source names (e.g., no "Data:", "Source:", "Opta", "Spotify", "Kworb", etc.) anywhere in headlines, subtext, or labels.
+- NO HASHTAGS: In `keywords`, return 6 plain search keywords/phrases WITHOUT any `#` symbol.
 - NO political content, NO banter, NO explicit content, NO copyrighted lyrics, NO trademarked logos.
 - NO people's faces or realistic human figures in any image_prompt.
 - NO yellow, orange, or pink colors in any image_prompt.
 - Exactly {SLIDE_COUNT} slides.
 - For each slide, include:
   - headline: 2 to 5 bold words
-  - subtext: 7 to 12 words forming one complete, accurate sentence with proper punctuation.
+  - subtext: 7 to 12 words forming one clear, complete, accurate sentence with proper punctuation (except slide 7: "Follow for more.").
   - hero_stat: A short key number or highlight (e.g., "15 GOALS", "2026", "40M+", "#1").
-  - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard slides (label max 20 chars, value max 10 chars, percent 30-100).
+  - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard/timeline slides (label max 20 chars, value max 10 chars, percent 30-100).
   - image_prompt: Unique luxury dark textured background matching the slide fact.
 
 Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
 {{
   "topic": "Exact verified positive topic title",
   "caption": "Engaging 1-2 complete family-friendly, factual sentences.",
-  "keywords": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5", "#tag6"],
+  "keywords": ["keyword one", "keyword two", "keyword three", "keyword four", "keyword five", "keyword six"],
   "slides": [
     {{
       "headline": "SHORT BOLD HOOK",
-      "subtext": "One complete, accurate, positive sentence.",
+      "subtext": "One clear, complete, accurate, positive sentence.",
       "hero_stat": "2026",
       "bars": [
         {{"label": "ITEM ONE", "value": "95", "percent": 95}},
@@ -556,10 +580,15 @@ def load_fonts():
             "label": ImageFont.truetype(bold, 28),
             "num": ImageFont.truetype(bold, 50),
             "vs": ImageFont.truetype(bold, 58),
+            "timeline_val": ImageFont.truetype(bold, 30),
+            "timeline_lbl": ImageFont.truetype(reg, 26),
         }
     except OSError:
         f = ImageFont.load_default()
-        return {k: f for k in ("badge", "cta", "head", "hero_xl", "hero", "sub", "label", "num", "vs")}
+        return {
+            k: f
+            for k in ("badge", "cta", "head", "hero_xl", "hero", "sub", "label", "num", "vs", "timeline_val", "timeline_lbl")
+        }
 
 
 def build_slide_image(
@@ -580,7 +609,7 @@ def build_slide_image(
 
     headline = slide_data["headline"]
     subtext = slide_data["subtext"]
-    hero_stat = str(slide_data.get("hero_stat", f"{idx:02d}"))[:10]
+    hero_stat = str(slide_data.get("hero_stat", ""))[:10]
     bars = slide_data.get("bars") or []
 
     img_path = OUT_DIR / f"slide_{idx:02d}.png"
@@ -618,7 +647,7 @@ def build_slide_image(
     draw.rectangle([0, 0, top_fill, 10], fill=accent_rgb + (255,))
     draw.rectangle([SAFE_X, HEIGHT - SAFE_BOTTOM + 40, WIDTH - SAFE_X, HEIGHT - SAFE_BOTTOM + 44], fill=accent_rgb + (90,))
 
-    # --- TOP-LEFT CATEGORY PILL BADGE ---
+    # --- TOP-LEFT CATEGORY PILL BADGE (NO SLIDE NUMBERS) ---
     pill_y = SAFE_TOP
     pill_w = 390
     draw.rounded_rectangle(
@@ -634,13 +663,6 @@ def build_slide_image(
         fill=accent_rgb + (255,),
         font=fonts["badge"],
         anchor="mm",
-    )
-    draw.text(
-        (WIDTH - SAFE_X, pill_y + 27),
-        f"{idx:02d}/{SLIDE_COUNT:02d}",
-        fill=accent2_rgb + (220,),
-        font=fonts["badge"],
-        anchor="rm",
     )
 
     # --- DEDICATED SLIDE 1: TITLE COVER ---
@@ -672,33 +694,21 @@ def build_slide_image(
         img.convert("RGB").save(img_path, format="PNG")
         return img_path
 
-    # --- DEDICATED SLIDE 7: CLOSING + FOLLOW FOR MORE ---
+    # --- DEDICATED SLIDE 7: CLOSING ("THANKS FOR WATCHING" + "FOLLOW FOR MORE") ---
     if layout == "closing_cta":
-        close_text = "\n".join(textwrap.wrap(headline.upper(), width=12))
-        close_y = int(HEIGHT * 0.32)
+        close_text = "THANKS FOR\nWATCHING"
+        close_y = int(HEIGHT * 0.36)
         draw.multiline_text(
             (WIDTH // 2, close_y),
             close_text,
             fill=(255, 255, 255),
             font=fonts["hero_xl"],
-            spacing=16,
+            spacing=18,
             anchor="ma",
             align="center",
         )
-        cb = draw.multiline_textbbox((WIDTH // 2, close_y), close_text, font=fonts["hero_xl"], spacing=16, anchor="ma", align="center")
-        sub_y = cb[3] + 44
-        wrapped_sub = "\n".join(textwrap.wrap(subtext, width=28))
-        draw.multiline_text(
-            (WIDTH // 2, sub_y),
-            wrapped_sub,
-            fill=accent2_rgb,
-            font=fonts["sub"],
-            spacing=14,
-            anchor="ma",
-            align="center",
-        )
-        sb = draw.multiline_textbbox((WIDTH // 2, sub_y), wrapped_sub, font=fonts["sub"], spacing=14, anchor="ma", align="center")
-        btn_y = min(sb[3] + 84, HEIGHT - SAFE_BOTTOM - 140)
+        cb = draw.multiline_textbbox((WIDTH // 2, close_y), close_text, font=fonts["hero_xl"], spacing=18, anchor="ma", align="center")
+        btn_y = min(cb[3] + 92, HEIGHT - SAFE_BOTTOM - 140)
         btn_w, btn_h = 560, 108
         bx1, bx2 = (WIDTH - btn_w) // 2, (WIDTH + btn_w) // 2
         draw.rounded_rectangle(
@@ -730,7 +740,37 @@ def build_slide_image(
     wrapped_sub = "\n".join(textwrap.wrap(subtext, width=32))
 
     # --- CATEGORY & CROSS-TOPIC LAYOUT FAMILIES ---
-    if layout == "diagonal_vs_split":
+    if layout == "editorial_timeline":
+        # Thin editorial hairline rules + centered vertical spine with alternating left/right nodes
+        items = bars[:5] if bars else [{"label": headline, "value": hero_stat or "MILESTONE"}]
+        draw.line([(SAFE_X, card_top), (WIDTH - SAFE_X, card_top)], fill=accent_rgb + (135,), width=2)
+        spine_top = card_top + 48
+        spine_x = WIDTH // 2
+        row_step = 94
+        spine_bottom = min(spine_top + max(1, len(items) - 1) * row_step, HEIGHT - SAFE_BOTTOM - 170)
+
+        draw.line([(spine_x, spine_top), (spine_x, spine_bottom)], fill=accent_rgb + (190,), width=3)
+        for b_i, item in enumerate(items):
+            ny = spine_top + b_i * row_step
+            if ny > spine_bottom + 20:
+                break
+            draw.ellipse([spine_x - 10, ny - 10, spine_x + 10, ny + 10], fill=accent_rgb + (255,), outline=(255, 255, 255, 230), width=2)
+            lbl = str(item.get("label", ""))[:18].upper()
+            val = str(item.get("value", ""))[:10].upper()
+            if b_i % 2 == 0:
+                draw.line([(spine_x - 12, ny), (spine_x - 36, ny)], fill=accent_rgb + (140,), width=2)
+                draw.text((spine_x - 48, ny - 14), val, fill=accent_rgb + (255,), font=fonts["timeline_val"], anchor="rm")
+                draw.text((spine_x - 48, ny + 20), lbl, fill=(255, 255, 255, 235), font=fonts["timeline_lbl"], anchor="rm")
+            else:
+                draw.line([(spine_x + 12, ny), (spine_x + 36, ny)], fill=accent_rgb + (140,), width=2)
+                draw.text((spine_x + 48, ny - 14), val, fill=accent_rgb + (255,), font=fonts["timeline_val"], anchor="lm")
+                draw.text((spine_x + 48, ny + 20), lbl, fill=(255, 255, 255, 235), font=fonts["timeline_lbl"], anchor="lm")
+
+        rule_bottom = spine_bottom + 54
+        draw.line([(SAFE_X, rule_bottom), (WIDTH - SAFE_X, rule_bottom)], fill=accent_rgb + (135,), width=2)
+        sub_y = rule_bottom + 28
+
+    elif layout == "diagonal_vs_split":
         split_h = 470
         split_bottom = min(card_top + split_h, HEIGHT - SAFE_BOTTOM - 125)
         draw.polygon(
@@ -750,9 +790,9 @@ def build_slide_image(
         draw.line([(SAFE_X, split_bottom), (WIDTH - SAFE_X, card_top)], fill=(255, 255, 255, 190), width=4)
 
         left_lbl = str(bars[0]["label"])[:15].upper() if len(bars) >= 1 else "OPTION A"
-        left_val = str(bars[0]["value"])[:10].upper() if len(bars) >= 1 else hero_stat
+        left_val = str(bars[0]["value"])[:10].upper() if len(bars) >= 1 else (hero_stat or "A")
         right_lbl = str(bars[1]["label"])[:15].upper() if len(bars) >= 2 else "OPTION B"
-        right_val = str(bars[1]["value"])[:10].upper() if len(bars) >= 2 else f"{idx:02d}"
+        right_val = str(bars[1]["value"])[:10].upper() if len(bars) >= 2 else "B"
 
         draw.text((SAFE_X + 36, card_top + 68), left_val, fill=(255, 255, 255), font=fonts["num"], anchor="lm")
         draw.text((SAFE_X + 36, card_top + 128), left_lbl, fill=accent_rgb + (255,), font=fonts["label"], anchor="lm")
@@ -909,7 +949,7 @@ def build_slide_image(
         rad = 12 if layout == "tactical_split" else 28
         left_val = str(bars[0]["value"]) if len(bars) >= 1 else hero_stat
         left_lbl = str(bars[0]["label"])[:14].upper() if len(bars) >= 1 else cfg["label"]
-        right_val = str(bars[1]["value"]) if len(bars) >= 2 else f"{idx:02d}/{SLIDE_COUNT:02d}"
+        right_val = str(bars[1]["value"]) if len(bars) >= 2 else "STAT"
         right_lbl = str(bars[1]["label"])[:14].upper() if len(bars) >= 2 else "RANK"
 
         draw.rounded_rectangle([SAFE_X, card_top, SAFE_X + box_w, card_top + card_h], radius=rad, fill=card_rgb + (220,), outline=accent_rgb + (185,), width=2)
@@ -941,7 +981,7 @@ def build_slide_image(
             draw.line([(SAFE_X + 60, card_top + card_h - 36), (WIDTH - SAFE_X - 60, card_top + card_h - 36)], fill=accent_rgb + (180,), width=4)
         draw.text(
             (WIDTH // 2, card_top + card_h // 2),
-            hero_stat.upper(),
+            (hero_stat or "FACT").upper(),
             fill=accent_rgb + (255,),
             font=fonts["hero"],
             anchor="mm",
@@ -1031,8 +1071,9 @@ def upload_to_catbox(file_path: Path) -> str:
 
 def send_to_webhook(video_path: Path, plan: dict):
     caption = plan["caption"].strip()
-    keywords = " ".join(plan["keywords"])
-    full_caption = f"{caption}\n\n{keywords}"
+    clean_keywords = [kw.lstrip("#").strip() for kw in plan.get("keywords", []) if kw.strip()]
+    keywords_str = ", ".join(clean_keywords)
+    full_caption = f"{caption}\n\n{keywords_str}" if keywords_str else caption
 
     video_url = upload_to_catbox(video_path)
     print(f"Uploaded video URL: {video_url}")
@@ -1042,6 +1083,7 @@ def send_to_webhook(video_path: Path, plan: dict):
         json={
             "topic": plan["topic"],
             "caption": full_caption,
+            "keywords": clean_keywords,
             "is_aigc": "false",
             "video_url": video_url,
         },
@@ -1052,11 +1094,19 @@ def send_to_webhook(video_path: Path, plan: dict):
 
 
 if __name__ == "__main__":
-    category, is_weekend_results = pick_category()
-    mode_tag = " [MONDAY WEEKEND RESULTS]" if is_weekend_results else ""
+    category, is_weekend_results, is_this_or_that = pick_category()
+    mode_tag = ""
+    if is_weekend_results:
+        mode_tag = " [MONDAY WEEKEND RESULTS]"
+    elif is_this_or_that:
+        mode_tag = " [THIS OR THAT]"
     print(f"[{NOW_WAT.isoformat()}] Selected category: {category}{mode_tag}")
 
-    plan = generate_verified_plan(category, is_weekend_results=is_weekend_results)
+    plan = generate_verified_plan(
+        category,
+        is_weekend_results=is_weekend_results,
+        is_this_or_that=is_this_or_that,
+    )
     print(f"Verified topic: {plan['topic']}")
 
     themes = THEMES.copy()
@@ -1076,8 +1126,14 @@ if __name__ == "__main__":
         elif slide_num == SLIDE_COUNT:
             chosen_layout = "closing_cta"
             slide_durations.append(SLIDE_DURATION)
+        elif is_weekend_results:
+            chosen_layout = "weekend_scoreboard"
+            slide_durations.append(SLIDE_DURATION)
+        elif is_this_or_that:
+            chosen_layout = "diagonal_vs_split"
+            slide_durations.append(SLIDE_DURATION)
         else:
-            chosen_layout = "weekend_scoreboard" if is_weekend_results else layouts[i % len(layouts)]
+            chosen_layout = layouts[i % len(layouts)]
             slide_durations.append(SLIDE_DURATION)
 
         slide_paths.append(
