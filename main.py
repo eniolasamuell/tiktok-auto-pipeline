@@ -625,7 +625,7 @@ def build_slide_image(
                 [SAFE_X, row_y, WIDTH - SAFE_X, row_y + 120],
                 radius=rad,
                 fill=card_rgb + (214,),
-                outline=accent_rgb + (120 if layout == "rhythm_list" else 55),
+                outline=accent_rgb + (120 if layout == "rhythm_list" else 55,),
                 width=2,
             )
             if layout == "fixture_list":
