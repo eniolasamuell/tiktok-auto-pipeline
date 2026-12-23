@@ -316,11 +316,17 @@ def generate_verified_plan(
         )
     elif is_this_or_that:
         special_instruction = (
-            "SPECIAL FOOTBALL 'THIS OR THAT' EDITION: Create an engaging, strictly neutral head-to-head "
-            "'THIS VS THAT' comparison series across European football (e.g., player vs player, club vs club, "
-            "or stadium/era vs era). Keep both sides respectful and factual—never insult or disparage either side. "
-            "For each content slide (slides 2-6), put the two opposing options as the first two items in `bars` "
-            "(item 0 = left option, item 1 = right option) with short clear labels and verified key stats as values."
+            "SPECIAL FOOTBALL 'THIS OR THAT' EDITION — FOOTBALLER VS FOOTBALLER ONLY:\n"
+            "- EVERY single matchup on slides 2 to 6 MUST compare one real FOOTBALLER vs another real FOOTBALLER "
+            "(NEVER club vs club, stadium vs stadium, trophy vs trophy, or era vs era).\n"
+            "- Slide 1 (TITLE SLIDE) MUST have headline='THIS OR THAT' and a short engaging subtitle introducing "
+            "the footballer matchups.\n"
+            "- SPELLING CHECK: Double-check every single footballer's full name / surname spelling so there are "
+            "ZERO typos or misspelled names anywhere.\n"
+            "- Keep both players respected and strictly factual—never insult or disparage either player.\n"
+            "- For each content slide (slides 2-6), put the two opposing footballers as the first two items in `bars`: "
+            "item 0 = Player A (label = exact spelled footballer name, e.g., 'KYLIAN MBAPPE'; value = short verified stat like '300+ GOALS'), "
+            "item 1 = Player B (label = exact spelled footballer name, e.g., 'ERLING HAALAND'; value = short verified stat like '250+ GOALS')."
         )
     else:
         special_instruction = (
@@ -338,18 +344,19 @@ Niche focus: {cfg["niche"]}
 
 RESEARCH, CLARITY & ACCURACY STANDARD:
 - Thoroughly research the topic before writing. Every single stat, name, score, date, chart position, and claim MUST be 100% factual and verified.
+- Verify every proper name and spelling twice before outputting.
 - Write clearly, naturally, and concisely so any viewer understands the point immediately on a 5-second slide.
 - Do NOT guess, exaggerate, or invent any statistic or quote.
 
 SLIDE STRUCTURE (EXACTLY 7 SLIDES):
-- Slide 1 (TITLE SLIDE): A punchy, curiosity-driven cover headline introducing the topic and a short 1-sentence subtitle.
-- Slides 2 to 6 (CONTENT SLIDES): 5 distinct, well-written, verified facts, milestones, comparisons, or match results.
+- Slide 1 (TITLE SLIDE): {"headline MUST be 'THIS OR THAT'" if is_this_or_that else "A punchy, curiosity-driven cover headline introducing the topic"} and a short 1-sentence subtitle.
+- Slides 2 to 6 (CONTENT SLIDES): 5 distinct, well-written, verified facts, milestones, footballer vs footballer matchups, or match results.
 - Slide 7 (CLOSING SLIDE): Use headline="THANKS FOR WATCHING" and subtext="Follow for more.".
 
 STRICT CONTENT, TONE & SAFETY RULES:
 - Family-friendly and suitable for ALL age groups.
 - FACTS ONLY: Every statement must be objective, verifiable, and accurate.
-- NEUTRALITY: Stay 100% neutral. Never favor one single club, league, or artist. Rotate subjects broadly across the video.
+- NEUTRALITY: Stay 100% neutral. Never favor one single club, league, player, or artist. Rotate subjects broadly across the video.
 - NO BAD NEWS OR CRITICISM: Never bad-mouth, criticize, mock, or compare players, clubs, or artists negatively. Avoid injuries, losses, bans, tragedies, deaths, scandals, arrests, lawsuits, feuds, controversies, or negative gossip.
 - NO SOURCE ATTRIBUTION: Do NOT include data source names (e.g., no "Data:", "Source:", "Opta", "Spotify", "Kworb", etc.) anywhere in headlines, subtext, or labels.
 - NO HASHTAGS: In `keywords`, return 6 plain search keywords/phrases WITHOUT any `#` symbol.
@@ -361,13 +368,13 @@ STRICT CONTENT, TONE & SAFETY RULES:
   - headline: 2 to 5 bold words
   - subtext: 7 to 12 words forming one clear, complete, accurate sentence with proper punctuation (except slide 7: "Follow for more.").
   - hero_stat: A short key number or highlight (e.g., "15 GOALS", "2026", "40M+", "#1").
-  - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard/timeline slides (label max 20 chars, value max 10 chars, percent 30-100).
+  - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard/timeline/VS slides (label max 20 chars, value max 12 chars, percent 30-100).
   - image_prompt: Unique luxury dark textured background matching the slide fact.
 
 Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
 {{
   "topic": "Exact verified positive topic title",
-  "caption": "Engaging 1-2 complete family-friendly, factual sentences.",
+  "caption": "Engaging 1-2 complete family-friendly, factual sentences (DO NOT include keywords here).",
   "keywords": ["keyword one", "keyword two", "keyword three", "keyword four", "keyword five", "keyword six"],
   "slides": [
     {{
@@ -438,6 +445,8 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
     plan = json.loads(raw)
     if len(plan.get("slides", [])) != SLIDE_COUNT:
         raise ValueError(f"Expected {SLIDE_COUNT} slides, got {len(plan.get('slides', []))}")
+    if is_this_or_that:
+        plan["slides"][0]["headline"] = "THIS OR THAT"
     return plan
 
 
@@ -546,6 +555,21 @@ def apply_radial_glow(img: Image.Image, accent_rgb: tuple[int, int, int]) -> Ima
     return Image.alpha_composite(img, glow)
 
 
+def apply_dual_corner_glow(
+    img: Image.Image,
+    accent1_rgb: tuple[int, int, int],
+    accent2_rgb: tuple[int, int, int],
+) -> Image.Image:
+    """Adds subtle luxury dual-tone ambient glows in opposite corners for VS slides."""
+    glow = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for r in range(520, 40, -40):
+        a = int(22 * (1 - r / 520))
+        gd.ellipse([0 - r, int(HEIGHT * 0.22) - r, 0 + r, int(HEIGHT * 0.22) + r], fill=accent1_rgb + (a,))
+        gd.ellipse([WIDTH - r, int(HEIGHT * 0.78) - r, WIDTH + r, int(HEIGHT * 0.78) + r], fill=accent2_rgb + (a,))
+    return Image.alpha_composite(img, glow)
+
+
 def render_gradient_bg(base_rgb, accent_rgb, seed) -> Image.Image:
     base = Image.new("RGB", (WIDTH, HEIGHT), base_rgb)
     draw = ImageDraw.Draw(base)
@@ -571,15 +595,17 @@ def load_fonts():
         bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
         reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
         return {
-            "badge": ImageFont.truetype(bold, 25),
+            "badge": ImageFont.truetype(bold, 24),
             "cta": ImageFont.truetype(bold, 42),
             "head": ImageFont.truetype(bold, 72),
-            "hero_xl": ImageFont.truetype(bold, 92),
+            "hero_xl": ImageFont.truetype(bold, 96),
             "hero": ImageFont.truetype(bold, 118),
             "sub": ImageFont.truetype(reg, 38),
             "label": ImageFont.truetype(bold, 28),
+            "vs_name": ImageFont.truetype(bold, 42),
+            "vs_stat": ImageFont.truetype(bold, 30),
             "num": ImageFont.truetype(bold, 50),
-            "vs": ImageFont.truetype(bold, 58),
+            "vs": ImageFont.truetype(bold, 56),
             "timeline_val": ImageFont.truetype(bold, 30),
             "timeline_lbl": ImageFont.truetype(reg, 26),
         }
@@ -587,7 +613,11 @@ def load_fonts():
         f = ImageFont.load_default()
         return {
             k: f
-            for k in ("badge", "cta", "head", "hero_xl", "hero", "sub", "label", "num", "vs", "timeline_val", "timeline_lbl")
+            for k in (
+                "badge", "cta", "head", "hero_xl", "hero", "sub",
+                "label", "vs_name", "vs_stat", "num", "vs",
+                "timeline_val", "timeline_lbl",
+            )
         }
 
 
@@ -599,6 +629,7 @@ def build_slide_image(
     theme2: dict,
     texture_style: str,
     layout: str,
+    is_this_or_that: bool = False,
 ) -> Path:
     cfg = CATEGORY_CONFIG[category]
     base_rgb = hex_to_rgb(theme["bg"])
@@ -632,10 +663,13 @@ def build_slide_image(
     except Exception:
         img = render_gradient_bg(base_rgb, accent_rgb, idx)
 
-    # 68% dark readability overlay + radial glow + unique texture
-    scrim = Image.new("RGBA", (WIDTH, HEIGHT), base_rgb + (174,))
+    # 68% dark readability overlay + glow + unique texture
+    scrim = Image.new("RGBA", (WIDTH, HEIGHT), base_rgb + (176,))
     img = Image.alpha_composite(img, scrim)
-    img = apply_radial_glow(img, accent_rgb)
+    if layout == "diagonal_vs_split" or is_this_or_that:
+        img = apply_dual_corner_glow(img, accent_rgb, alt_accent_rgb)
+    else:
+        img = apply_radial_glow(img, accent_rgb)
     img = apply_luxury_texture(img, idx, texture_style, accent_rgb)
 
     draw = ImageDraw.Draw(img)
@@ -649,6 +683,7 @@ def build_slide_image(
 
     # --- TOP-LEFT CATEGORY PILL BADGE (NO SLIDE NUMBERS) ---
     pill_y = SAFE_TOP
+    pill_label = "THIS OR THAT" if is_this_or_that else cfg["label"]
     pill_w = 390
     draw.rounded_rectangle(
         [SAFE_X, pill_y, SAFE_X + pill_w, pill_y + 54],
@@ -659,7 +694,7 @@ def build_slide_image(
     )
     draw.text(
         (SAFE_X + pill_w // 2, pill_y + 27),
-        cfg["label"],
+        pill_label,
         fill=accent_rgb + (255,),
         font=fonts["badge"],
         anchor="mm",
@@ -667,8 +702,11 @@ def build_slide_image(
 
     # --- DEDICATED SLIDE 1: TITLE COVER ---
     if layout == "title_cover":
-        title_text = "\n".join(textwrap.wrap(headline.upper(), width=12))
+        title_display = "THIS OR THAT" if is_this_or_that else headline.upper()
+        title_text = "\n".join(textwrap.wrap(title_display, width=10))
         title_y = int(HEIGHT * 0.34)
+        # Subtle editorial hairline framing above and below title
+        draw.line([(SAFE_X + 60, title_y - 44), (WIDTH - SAFE_X - 60, title_y - 44)], fill=accent_rgb + (120,), width=2)
         draw.multiline_text(
             (WIDTH // 2, title_y),
             title_text,
@@ -680,7 +718,11 @@ def build_slide_image(
         )
         tb = draw.multiline_textbbox((WIDTH // 2, title_y), title_text, font=fonts["hero_xl"], spacing=18, anchor="ma", align="center")
         div_y = tb[3] + 44
-        draw.rounded_rectangle([WIDTH // 2 - 110, div_y, WIDTH // 2 + 110, div_y + 10], radius=5, fill=accent_rgb + (255,))
+        if is_this_or_that:
+            draw.rounded_rectangle([WIDTH // 2 - 140, div_y, WIDTH // 2 - 6, div_y + 10], radius=5, fill=accent_rgb + (255,))
+            draw.rounded_rectangle([WIDTH // 2 + 6, div_y, WIDTH // 2 + 140, div_y + 10], radius=5, fill=alt_accent_rgb + (255,))
+        else:
+            draw.rounded_rectangle([WIDTH // 2 - 110, div_y, WIDTH // 2 + 110, div_y + 10], radius=5, fill=accent_rgb + (255,))
         wrapped_sub = "\n".join(textwrap.wrap(subtext, width=28))
         draw.multiline_text(
             (WIDTH // 2, div_y + 52),
@@ -727,21 +769,20 @@ def build_slide_image(
         return img_path
 
     # --- CONTENT SLIDES (2-6): BOLD HEADLINE + ACCENT UNDERLINE ---
-    head_y = pill_y + 100
+    head_y = pill_y + 96
     head_font = fonts["hero_xl"] if layout == "editorial_spotlight_list" else fonts["head"]
     wrapped_head = "\n".join(textwrap.wrap(headline.upper(), width=12 if layout == "editorial_spotlight_list" else 14))
     draw.multiline_text((SAFE_X, head_y), wrapped_head, fill=(255, 255, 255), font=head_font, spacing=10)
 
     bbox = draw.multiline_textbbox((SAFE_X, head_y), wrapped_head, font=head_font, spacing=10)
-    bar_y = bbox[3] + 20
+    bar_y = bbox[3] + 18
     draw.rounded_rectangle([SAFE_X, bar_y, SAFE_X + 140, bar_y + 8], radius=4, fill=accent_rgb + (255,))
 
-    card_top = bar_y + 44
+    card_top = bar_y + 40
     wrapped_sub = "\n".join(textwrap.wrap(subtext, width=32))
 
     # --- CATEGORY & CROSS-TOPIC LAYOUT FAMILIES ---
     if layout == "editorial_timeline":
-        # Thin editorial hairline rules + centered vertical spine with alternating left/right nodes
         items = bars[:5] if bars else [{"label": headline, "value": hero_stat or "MILESTONE"}]
         draw.line([(SAFE_X, card_top), (WIDTH - SAFE_X, card_top)], fill=accent_rgb + (135,), width=2)
         spine_top = card_top + 48
@@ -771,39 +812,88 @@ def build_slide_image(
         sub_y = rule_bottom + 28
 
     elif layout == "diagonal_vs_split":
-        split_h = 470
+        # Ultra-clean luxury broadcast VS card with layered medallion & dual-tone diagonal split
+        split_h = 560
         split_bottom = min(card_top + split_h, HEIGHT - SAFE_BOTTOM - 125)
+
+        # Base outer frame shadow glow
+        draw.rounded_rectangle(
+            [SAFE_X - 4, card_top - 4, WIDTH - SAFE_X + 4, split_bottom + 4],
+            radius=30,
+            fill=(255, 255, 255, 10),
+        )
+        # Top-left triangle (Player A)
         draw.polygon(
             [(SAFE_X, card_top), (WIDTH - SAFE_X, card_top), (SAFE_X, split_bottom)],
-            fill=accent_rgb + (38,),
+            fill=accent_rgb + (46,),
         )
+        # Bottom-right triangle (Player B)
         draw.polygon(
             [(WIDTH - SAFE_X, card_top), (WIDTH - SAFE_X, split_bottom), (SAFE_X, split_bottom)],
-            fill=alt_accent_rgb + (42,),
+            fill=alt_accent_rgb + (50,),
         )
+        # Diagonal glass cut line
+        draw.line([(SAFE_X, split_bottom), (WIDTH - SAFE_X, card_top)], fill=(255, 255, 255, 215), width=5)
+        # Outer crisp border
         draw.rounded_rectangle(
             [SAFE_X, card_top, WIDTH - SAFE_X, split_bottom],
-            radius=24,
-            outline=accent_rgb + (180,),
+            radius=28,
+            outline=accent_rgb + (195,),
             width=2,
         )
-        draw.line([(SAFE_X, split_bottom), (WIDTH - SAFE_X, card_top)], fill=(255, 255, 255, 190), width=4)
 
-        left_lbl = str(bars[0]["label"])[:15].upper() if len(bars) >= 1 else "OPTION A"
-        left_val = str(bars[0]["value"])[:10].upper() if len(bars) >= 1 else (hero_stat or "A")
-        right_lbl = str(bars[1]["label"])[:15].upper() if len(bars) >= 2 else "OPTION B"
-        right_val = str(bars[1]["value"])[:10].upper() if len(bars) >= 2 else "B"
+        # Player data (strictly footballer vs footballer on this_or_that)
+        left_lbl = str(bars[0]["label"])[:18].upper() if len(bars) >= 1 else "PLAYER ONE"
+        left_val = str(bars[0]["value"])[:14].upper() if len(bars) >= 1 else (hero_stat or "STAR")
+        right_lbl = str(bars[1]["label"])[:18].upper() if len(bars) >= 2 else "PLAYER TWO"
+        right_val = str(bars[1]["value"])[:14].upper() if len(bars) >= 2 else "STAR"
 
-        draw.text((SAFE_X + 36, card_top + 68), left_val, fill=(255, 255, 255), font=fonts["num"], anchor="lm")
-        draw.text((SAFE_X + 36, card_top + 128), left_lbl, fill=accent_rgb + (255,), font=fonts["label"], anchor="lm")
+        # Player A block (top-left)
+        draw.rounded_rectangle(
+            [SAFE_X + 34, card_top + 34, SAFE_X + 190, card_top + 76],
+            radius=21,
+            fill=card_rgb + (235,),
+            outline=accent_rgb + (220,),
+            width=2,
+        )
+        draw.text((SAFE_X + 112, card_top + 55), "PLAYER A", fill=accent_rgb + (255,), font=fonts["badge"], anchor="mm")
+        draw.multiline_text(
+            (SAFE_X + 36, card_top + 96),
+            "\n".join(textwrap.wrap(left_lbl, width=14)),
+            fill=(255, 255, 255),
+            font=fonts["vs_name"],
+            spacing=6,
+        )
+        draw.text((SAFE_X + 36, card_top + 204), left_val, fill=accent_rgb + (255,), font=fonts["vs_stat"], anchor="lm")
 
-        draw.text((WIDTH - SAFE_X - 36, split_bottom - 128), right_val, fill=(255, 255, 255), font=fonts["num"], anchor="rm")
-        draw.text((WIDTH - SAFE_X - 36, split_bottom - 68), right_lbl, fill=alt_accent_rgb + (255,), font=fonts["label"], anchor="rm")
+        # Player B block (bottom-right)
+        draw.rounded_rectangle(
+            [WIDTH - SAFE_X - 190, split_bottom - 76, WIDTH - SAFE_X - 34, split_bottom - 34],
+            radius=21,
+            fill=card_rgb + (235,),
+            outline=alt_accent_rgb + (220,),
+            width=2,
+        )
+        draw.text((WIDTH - SAFE_X - 112, split_bottom - 55), "PLAYER B", fill=alt_accent_rgb + (255,), font=fonts["badge"], anchor="mm")
+        draw.text((WIDTH - SAFE_X - 36, split_bottom - 204), right_val, fill=alt_accent_rgb + (255,), font=fonts["vs_stat"], anchor="rm")
+        draw.multiline_text(
+            (WIDTH - SAFE_X - 36, split_bottom - 170),
+            "\n".join(textwrap.wrap(right_lbl, width=14)),
+            fill=(255, 255, 255),
+            font=fonts["vs_name"],
+            spacing=6,
+            anchor="ra",
+            align="right",
+        )
 
+        # Layered glowing VS medallion at center
         cx, cy = WIDTH // 2, (card_top + split_bottom) // 2
-        draw.ellipse([cx - 64, cy - 64, cx + 64, cy + 64], fill=card_rgb + (248,), outline=(255, 255, 255, 240), width=3)
+        draw.ellipse([cx - 82, cy - 82, cx + 82, cy + 82], fill=(255, 255, 255, 26))
+        draw.ellipse([cx - 68, cy - 68, cx + 68, cy + 68], fill=card_rgb + (250,), outline=(255, 255, 255, 245), width=3)
+        draw.ellipse([cx - 58, cy - 58, cx + 58, cy + 58], outline=accent_rgb + (180,), width=2)
         draw.text((cx, cy), "VS", fill=accent2_rgb + (255,), font=fonts["vs"], anchor="mm")
-        sub_y = split_bottom + 42
+
+        sub_y = split_bottom + 40
 
     elif layout == "weekend_scoreboard":
         row_y = card_top
@@ -1073,6 +1163,7 @@ def send_to_webhook(video_path: Path, plan: dict):
     caption = plan["caption"].strip()
     clean_keywords = [kw.lstrip("#").strip() for kw in plan.get("keywords", []) if kw.strip()]
     keywords_str = ", ".join(clean_keywords)
+    # Blank-line paragraph break between main caption and keywords
     full_caption = f"{caption}\n\n{keywords_str}" if keywords_str else caption
 
     video_url = upload_to_catbox(video_path)
@@ -1145,6 +1236,7 @@ if __name__ == "__main__":
                 themes[(i + 5) % len(themes)],
                 textures[i % len(textures)],
                 chosen_layout,
+                is_this_or_that=is_this_or_that,
             )
         )
 
