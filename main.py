@@ -82,7 +82,7 @@ CATEGORY_CONFIG = {
         ],
     },
     "global_music": {
-        "niche": "Global Music (Pop, Hip-Hop, R&B, Dance, Electronic) artists you should listen to, top trending songs, and artist stage-name letter trivia",
+        "niche": "Global Music (Pop, Hip-Hop, R&B, Dance, Electronic) top artist and some of their top songs, top trending songs, and artist stage-name letter trivia",
         "label": "GLOBAL MUSIC",
         "bg_style": (
             "fine art acoustic luxury texture, dark brushed aluminum, frosted smoked glass, "
@@ -97,7 +97,7 @@ CATEGORY_CONFIG = {
         ],
     },
     "afrobeats": {
-        "niche": "Afrobeats artists you should listen to, top trending songs, and artist stage-name letter trivia",
+        "niche": "Afrobeats top artist and some of their top songs, top trending songs, and artist stage-name letter trivia",
         "label": "AFROBEATS",
         "bg_style": (
             "luxury contemporary art texture, dark emerald marble, woven silk shadow relief, "
@@ -352,16 +352,17 @@ def generate_verified_plan(
         )
     elif music_mode == "artists_to_listen":
         special_instruction = (
-            "MUSIC EDITION — ARTISTS YOU SHOULD LISTEN TO (NO MILESTONES, NO STYLE/TRACK DESCRIPTIONS, NO TAGLINES):\n"
-            "- Slide 1 (TITLE SLIDE): Headline introducing 5 artists you should listen to (e.g., 'ARTISTS TO LISTEN TO').\n"
-            "- Slides 2 to 6: Spotlight 5 distinct, real artists from this category (one artist per slide).\n"
+            "MUSIC EDITION — TOP ARTIST AND SOME OF THEIR TOP SONGS (NO MILESTONES, NO STYLE/TRACK DESCRIPTIONS, NO TAGLINES):\n"
+            "- Slide 1 (TITLE SLIDE): Headline introducing top artists and some of their top songs (e.g., 'TOP ARTISTS & SONGS').\n"
+            "- Slides 2 to 6: Spotlight 5 distinct, real top artists from this category (one artist per slide).\n"
             "- On each content slide (slides 2 to 6), `headline` MUST be the exact spelled artist stage name.\n"
             "- Set `subtext` to an EMPTY STRING '' on slides 2 to 6. Do NOT include any tagline, style, genre, "
             "or track description (no 'Notable songs to explore', no descriptions).\n"
-            "- In `bars`, list EXACTLY 5 real, verified notable songs by that artist (UNORDERED — do NOT include numbers "
+            "- In `bars`, list EXACTLY 5 real, verified top songs by that EXACT artist (UNORDERED — do NOT include numbers "
             "like '1.', '#1', rankings, years, or chart positions; set label = exact song title, value = '').\n"
-            "- Verify EVERY artist stage name and ALL 5 song titles against popular reputable music sources with full integrity. "
-            "Never invent, guess, or misspell any song title."
+            "- STRICT ATTRIBUTION & VERIFICATION: Verify EVERY artist stage name and confirm ALL 5 songs actually belong to "
+            "that specific artist (NOT another artist, NOT a cover, NOT a rumor) using popular, reputable music sources with integrity. "
+            "Never invent, guess, swap, or misspell any song title."
         )
     elif music_mode == "top_trending_songs":
         special_instruction = (
@@ -756,7 +757,7 @@ def build_slide_image(
     elif music_mode == "music_trivia":
         pill_label = "MUSIC TRIVIA"
     elif music_mode == "artists_to_listen":
-        pill_label = "ARTISTS TO LISTEN"
+        pill_label = "TOP ARTISTS"
     elif music_mode == "top_trending_songs":
         pill_label = "TRENDING SONGS"
     else:
@@ -865,7 +866,7 @@ def build_slide_image(
 
     # --- CATEGORY & CROSS-TOPIC LAYOUT FAMILIES ---
     if layout == "artist_songs_list":
-        # Clean unordered list of 5 notable songs (no numbers, no rankings, no tagline)
+        # Clean unordered list of 5 top songs (no numbers, no rankings, no tagline)
         songs = bars[:5] if bars else [{"label": headline}]
         row_h = 98
         card_bottom = min(card_top + 48 + len(songs) * row_h, HEIGHT - SAFE_BOTTOM - 80)
@@ -1263,8 +1264,8 @@ def send_to_webhook(video_path: Path, plan: dict):
 
     clean_keywords = [kw.lstrip("#").strip() for kw in plan.get("keywords", []) if kw.strip()]
     keywords_str = ", ".join(clean_keywords)
-    # Main caption paragraph + an empty paragraph separating it from keywords
-    full_caption = f"{caption}\n\n\n{keywords_str}" if keywords_str else caption
+    # Main caption, empty paragraph, then keywords
+    full_caption = f"{caption}\n\n{keywords_str}" if keywords_str else caption
 
     video_url = upload_to_catbox(video_path)
     print(f"Uploaded video URL: {video_url}")
