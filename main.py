@@ -339,12 +339,16 @@ def generate_verified_plan(
         )
     elif music_mode == "artists_to_listen":
         special_instruction = (
-            "MUSIC EDITION — ARTISTS YOU SHOULD LISTEN TO (NO MILESTONES):\n"
+            "MUSIC EDITION — ARTISTS YOU SHOULD LISTEN TO (NO MILESTONES, NO STYLE/TRACK DESCRIPTIONS):\n"
             "- Slide 1 (TITLE SLIDE): Headline introducing 5 artists you should listen to (e.g., 'ARTISTS TO LISTEN TO').\n"
-            "- Slides 2 to 6: Spotlight 5 distinct, reputable, real artists from this category (one per slide). "
-            "Do NOT cover milestones, streaming records, or chart history. Focus purely on who they are, their sound/style, "
-            "and a notable song to start with.\n"
-            "- Verify every artist name spelling and song title from reputable music sources."
+            "- Slides 2 to 6: Spotlight 5 distinct, real artists from this category (one artist per slide).\n"
+            "- On each content slide (slides 2 to 6), `headline` MUST be the exact spelled artist stage name.\n"
+            "- Do NOT describe the artist's style, genre, or individual tracks in `subtext` — keep `subtext` strictly "
+            "to a clean, minimal label like 'Notable songs to explore.' or leave it short and neutral.\n"
+            "- In `bars`, list EXACTLY 5 real, verified notable songs by that artist (UNORDERED — do NOT include numbers "
+            "like '1.', '#1', rankings, years, or chart positions; set label = exact song title, value = '').\n"
+            "- Verify EVERY artist stage name and ALL 5 song titles against popular reputable music sources with full integrity. "
+            "Never invent, guess, or misspell any song title."
         )
     elif music_mode == "top_trending_songs":
         special_instruction = (
@@ -352,7 +356,7 @@ def generate_verified_plan(
             "- Slide 1 (TITLE SLIDE): Headline introducing the top trending songs right now.\n"
             "- Slides 2 to 6: Spotlight 5 currently trending, verified real songs in this category (one per slide) "
             "with exact song title, exact artist stage name, and a short clear description of the track.\n"
-            "- Do NOT cover career milestones. Verify every title and artist spelling from reputable music sources."
+            "- Do NOT cover career milestones. Verify every title and artist spelling from popular reputable music sources."
         )
     elif music_mode == "music_trivia":
         special_instruction = (
@@ -381,11 +385,11 @@ Niche focus: {cfg["niche"]}
 {special_instruction}
 
 RESEARCH, REPUTABLE SOURCES & ACCURACY STANDARD:
-- Use information from REPUTABLE, authoritative sources ONLY (official leagues, major music charts, established publications).
+- Use information from POPULAR, REPUTABLE, authoritative sources with integrity ONLY (official leagues, major music charts, established publications).
 - Every single stat, name, score, date, song title, and claim MUST be 100% factual and verified.
 - Verify every proper name and spelling twice before outputting.
 - Write clearly, naturally, and concisely so any viewer understands the point immediately on a 5-second slide.
-- Do NOT guess, exaggerate, or invent any statistic or quote.
+- Do NOT guess, exaggerate, or invent any statistic, song, or quote.
 
 SLIDE STRUCTURE (EXACTLY 7 SLIDES):
 - Slide 1 (TITLE SLIDE): {"headline MUST be 'THIS OR THAT'" if is_this_or_that else ("headline MUST be 'MUSIC TRIVIA'" if music_mode == "music_trivia" else "A punchy, curiosity-driven cover headline introducing the topic")} and a short 1-sentence subtitle.
@@ -405,9 +409,9 @@ STRICT CONTENT, TONE & SAFETY RULES:
 - Exactly {SLIDE_COUNT} slides.
 - For each slide, include:
   - headline: 2 to 5 bold words
-  - subtext: 7 to 12 words forming one clear, complete, accurate sentence with proper punctuation (except slide 7: "Follow for more.").
+  - subtext: 7 to 12 words forming one clear, complete, accurate sentence with proper punctuation (except slide 7: "Follow for more." and artists_to_listen slides 2-6: "Notable songs to explore.").
   - hero_stat: A short key number, letter, or highlight (e.g., "B", "15 GOALS", "2026", "#1").
-  - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard/timeline/VS slides (label max 20 chars, value max 12 chars, percent 30-100).
+  - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard/timeline/VS/songs slides (label max 24 chars, value max 12 chars, percent 30-100).
   - image_prompt: Unique luxury dark textured background matching the slide fact.
 
 Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
@@ -421,11 +425,11 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
       "subtext": "One clear, complete, accurate, positive sentence.",
       "hero_stat": "2026",
       "bars": [
-        {{"label": "ITEM ONE", "value": "95", "percent": 95}},
-        {{"label": "ITEM TWO", "value": "82", "percent": 82}},
-        {{"label": "ITEM THREE", "value": "74", "percent": 74}},
-        {{"label": "ITEM FOUR", "value": "68", "percent": 68}},
-        {{"label": "ITEM FIVE", "value": "61", "percent": 61}}
+        {{"label": "ITEM ONE", "value": "", "percent": 95}},
+        {{"label": "ITEM TWO", "value": "", "percent": 82}},
+        {{"label": "ITEM THREE", "value": "", "percent": 74}},
+        {{"label": "ITEM FOUR", "value": "", "percent": 68}},
+        {{"label": "ITEM FIVE", "value": "", "percent": 61}}
       ],
       "image_prompt": "Artistic luxury dark textured background, NO people, NO text, NO yellow/orange/pink"
     }}
@@ -643,6 +647,7 @@ def load_fonts():
             "hero": ImageFont.truetype(bold, 118),
             "sub": ImageFont.truetype(reg, 38),
             "label": ImageFont.truetype(bold, 28),
+            "song": ImageFont.truetype(bold, 32),
             "vs_name": ImageFont.truetype(bold, 42),
             "vs_stat": ImageFont.truetype(bold, 30),
             "num": ImageFont.truetype(bold, 50),
@@ -656,7 +661,7 @@ def load_fonts():
             k: f
             for k in (
                 "badge", "cta", "head", "hero_xl", "hero", "sub",
-                "label", "vs_name", "vs_stat", "num", "vs",
+                "label", "song", "vs_name", "vs_stat", "num", "vs",
                 "timeline_val", "timeline_lbl",
             )
         }
@@ -838,7 +843,30 @@ def build_slide_image(
     wrapped_sub = "\n".join(textwrap.wrap(subtext, width=32))
 
     # --- CATEGORY & CROSS-TOPIC LAYOUT FAMILIES ---
-    if layout == "editorial_timeline":
+    if layout == "artist_songs_list":
+        # Clean unordered list of 5 notable songs (no numbers, no rankings, no style/track blurb)
+        songs = bars[:5] if bars else [{"label": headline}]
+        row_h = 92
+        card_bottom = min(card_top + 44 + len(songs) * row_h, HEIGHT - SAFE_BOTTOM - 125)
+        draw.rounded_rectangle(
+            [SAFE_X, card_top, WIDTH - SAFE_X, card_bottom],
+            radius=28,
+            fill=card_rgb + (226,),
+            outline=accent_rgb + (185,),
+            width=2,
+        )
+        for b_i, item in enumerate(songs):
+            ry = card_top + 24 + b_i * row_h
+            cy = ry + row_h // 2 - 4
+            # Subtle unordered bullet dot
+            draw.ellipse([SAFE_X + 42, cy - 7, SAFE_X + 56, cy + 7], fill=accent_rgb + (255,))
+            song_title = str(item.get("label", ""))[:28].upper()
+            draw.text((SAFE_X + 82, cy), song_title, fill=(255, 255, 255), font=fonts["song"], anchor="lm")
+            if b_i < len(songs) - 1:
+                draw.line([(SAFE_X + 40, ry + row_h - 4), (WIDTH - SAFE_X - 40, ry + row_h - 4)], fill=(255, 255, 255, 28), width=1)
+        sub_y = card_bottom + 36
+
+    elif layout == "editorial_timeline":
         items = bars[:5] if bars else [{"label": headline, "value": hero_stat or "FACT"}]
         draw.line([(SAFE_X, card_top), (WIDTH - SAFE_X, card_top)], fill=accent_rgb + (135,), width=2)
         spine_top = card_top + 48
@@ -1099,7 +1127,7 @@ def build_slide_image(
 
         sub_y = card_top + card_h + 52
 
-    else:  # record_spotlight / vinyl_spotlight / stage_spotlight (also great for trivia letters & answers)
+    else:  # record_spotlight / vinyl_spotlight / stage_spotlight (also used for trivia letters & answers)
         card_h = 340
         draw.rounded_rectangle(
             [SAFE_X, card_top, WIDTH - SAFE_X, card_top + card_h],
@@ -1272,6 +1300,9 @@ if __name__ == "__main__":
             slide_durations.append(SLIDE_DURATION)
         elif is_this_or_that:
             chosen_layout = "diagonal_vs_split"
+            slide_durations.append(SLIDE_DURATION)
+        elif music_mode == "artists_to_listen":
+            chosen_layout = "artist_songs_list"
             slide_durations.append(SLIDE_DURATION)
         elif music_mode == "music_trivia":
             chosen_layout = "stage_spotlight" if category == "afrobeats" else "vinyl_spotlight"
