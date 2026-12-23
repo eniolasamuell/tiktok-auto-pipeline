@@ -1,4 +1,6 @@
+import hashlib
 import json
+import math
 import os
 import random
 import subprocess
@@ -51,6 +53,12 @@ CATEGORY_CONFIG = {
             "artistic luxury editorial texture, dark marble veining, architectural stadium glass, "
             "brushed gunmetal and velvet shadow aesthetic, ultra-premium European football atmosphere"
         ),
+        "layouts": [
+            "scoreboard_bars",
+            "tactical_split",
+            "record_spotlight",
+            "fixture_list",
+        ],
     },
     "global_music": {
         "niche": "Global Music (Pop, Hip-Hop, R&B, Dance, Electronic) positive chart milestones, streaming records, album history, and verified production facts",
@@ -59,6 +67,12 @@ CATEGORY_CONFIG = {
             "fine art acoustic luxury texture, dark brushed aluminum, frosted smoked glass, "
             "subtle velvet wave ripples, gallery-grade minimalist recording studio aesthetic"
         ),
+        "layouts": [
+            "chart_countdown",
+            "vinyl_spotlight",
+            "equalizer_bars",
+            "dual_chart_split",
+        ],
     },
     "afrobeats": {
         "niche": "Afrobeats positive music charts, album milestones, streaming records, and UK/Nigeria crossover achievements with verified facts",
@@ -67,6 +81,12 @@ CATEGORY_CONFIG = {
             "luxury contemporary art texture, dark emerald marble, woven silk shadow relief, "
             "refined rhythmic acoustic lines, upscale midnight lounge aesthetic"
         ),
+        "layouts": [
+            "pulse_bars",
+            "crossover_split",
+            "stage_spotlight",
+            "rhythm_list",
+        ],
     },
 }
 
@@ -179,20 +199,48 @@ THEMES = [
     {"name": "velvet_steel_cyan",      "bg": "#0B1117", "card": "#151F29", "accent": "#48CAE4", "accent2": "#EAF8FC"},
 ]
 
+# 100 distinct luxury surface textures (10 families x 10 variations)
 TEXTURES = [
-    "brushed_metal",
-    "carbon_fiber",
-    "matte_grain",
-    "dark_marble",
-    "geometric_grid",
-    "radial_spotlight",
-]
-
-LAYOUT_VARIANTS = [
-    "horizontal_bars",
-    "numbered_list",
-    "split_stat_card",
-    "spotlight_metric",
+    # 1. Metal & Brushed
+    "brushed_metal_fine", "brushed_metal_wide", "brushed_vertical_steel", "satin_aluminum",
+    "gunmetal_streaks", "anodized_slate", "titanium_hairline", "chrome_ribbon",
+    "etched_iron", "forged_alloy",
+    # 2. Carbon & Weave
+    "carbon_fiber_tight", "carbon_fiber_wide", "twill_diagonal", "crosshatch_fine",
+    "crosshatch_bold", "woven_kevlar", "mesh_grid_micro", "herringbone_dark",
+    "basketweave_subtle", "linen_cross",
+    # 3. Stone & Marble
+    "dark_marble_fine", "obsidian_vein", "granite_speckle", "basalt_pore",
+    "slate_grain", "travertine_line", "quartz_dust", "soapstone_matte",
+    "volcanic_ash", "terrazzo_micro",
+    # 4. Architectural Grids
+    "geometric_grid_60", "geometric_grid_90", "blueprint_grid", "isometric_lines",
+    "panel_seams", "vertical_fluted", "horizontal_louvers", "double_grid",
+    "window_pane_dark", "architect_tick_grid",
+    # 5. Waves & Acoustic
+    "acoustic_wave_soft", "vinyl_grooves_tight", "vinyl_grooves_wide", "ripple_concentric",
+    "sonar_rings", "equalizer_ghost", "sound_bars_fade", "contour_lines",
+    "freq_scanlines", "ribbon_wave_diagonal",
+    # 6. Dots & Halftone
+    "dot_matrix_micro", "dot_matrix_bold", "halftone_fade", "perforated_speaker",
+    "starfield_sparse", "constellation_dots", "hex_dots", "staggered_pinholes",
+    "braille_ambient", "radial_dots",
+    # 7. Geometric & Lines
+    "diagonal_sheen_left", "diagonal_sheen_right", "chevron_subtle", "diamond_lattice",
+    "parallel_rays", "perspective_floor", "triangle_mesh_hint", "angular_shards",
+    "minimal_stripes", "offset_dashes",
+    # 8. Grain & Matte
+    "matte_grain_soft", "matte_grain_coarse", "film_noise_35mm", "velvet_matte",
+    "charcoal_paper", "suede_micro", "frosted_noise", "stippled_ink",
+    "powder_coat", "dust_veil",
+    # 9. Glass & Light
+    "radial_spotlight", "dual_corner_glow", "top_beam_sheen", "bottom_horizon_glow",
+    "frosted_glass_bars", "prism_streak_cool", "vignette_studio", "soft_bokeh_dark",
+    "smoked_mirror", "lens_ring_ghost",
+    # 10. Editorial & Fabric
+    "silk_fold_shadow", "pleated_dark", "leather_grain_hint", "canvas_weave",
+    "embossed_border_echo", "pinstripe_suit", "corduroy_ribs", "moire_subtle",
+    "micro_circuit", "horizon_banded",
 ]
 
 
@@ -232,7 +280,7 @@ STRICT CONTENT, TONE & SAFETY RULES:
   - headline: 2 to 5 bold words
   - subtext: 7 to 12 words forming one complete, accurate sentence with proper punctuation.
   - hero_stat: A short key number or highlight (e.g., "15 GOALS", "2026", "40M+", "#1").
-  - bars: Optional list of 2-3 short label/value/percent items for chart slides (label max 16 chars, value max 10 chars, percent 30-100).
+  - bars: List of 2-3 short label/value/percent items for chart slides (label max 16 chars, value max 10 chars, percent 30-100).
   - image_prompt: Unique luxury dark textured background matching the slide fact.
 
 Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
@@ -274,43 +322,102 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
     return plan
 
 
-def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str) -> Image.Image:
-    rng = random.Random(seed * 997 + 17)
+def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str, accent_rgb: tuple[int, int, int]) -> Image.Image:
+    """Renders any of the 100 distinct texture styles deterministically with zero external assets."""
+    digest = int(hashlib.md5(f"{texture_style}_{seed}".encode()).hexdigest()[:8], 16)
+    rng = random.Random(digest)
     overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
 
-    if texture_style in ("matte_grain", "dark_marble"):
-        gw, gh = 270, 480
+    family = TEXTURES.index(texture_style) // 10 if texture_style in TEXTURES else 0
+    step = 24 + (digest % 70)
+    alpha_base = 5 + (digest % 11)
+
+    if family == 0:  # Metal & Brushed
+        horiz = (digest % 2 == 0)
+        if horiz:
+            for y in range(0, HEIGHT, 6 + (digest % 14)):
+                od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, rng.randint(2, alpha_base)), width=1 + (digest % 3))
+        else:
+            for x in range(0, WIDTH, 6 + (digest % 16)):
+                od.line([(x, 0), (x, HEIGHT)], fill=(255, 255, 255, rng.randint(2, alpha_base)), width=1 + (digest % 3))
+
+    elif family == 1:  # Carbon & Weave
+        w_line = 2 + (digest % 10)
+        for off in range(-HEIGHT, WIDTH, step):
+            od.line([(off, 0), (off + HEIGHT // 2, HEIGHT)], fill=(255, 255, 255, alpha_base), width=w_line)
+            if digest % 2 == 0:
+                od.line([(off, HEIGHT), (off + HEIGHT // 2, 0)], fill=(255, 255, 255, max(3, alpha_base - 3)), width=w_line)
+
+    elif family == 2:  # Stone & Marble
+        gw, gh = 220, 390
         grain = Image.new("RGBA", (gw, gh), (0, 0, 0, 0))
         px = grain.load()
         for y in range(gh):
             for x in range(gw):
-                v = rng.randint(110, 145)
-                a = rng.randint(8, 20)
+                v = rng.randint(100, 165)
+                a = rng.randint(6, 20)
                 px[x, y] = (v, v, v, a)
-        grain = grain.resize((WIDTH, HEIGHT), Image.Resampling.BILINEAR)
-        img = Image.alpha_composite(img, grain)
+        img = Image.alpha_composite(img, grain.resize((WIDTH, HEIGHT), Image.Resampling.BILINEAR))
+        for _ in range(3 + (digest % 4)):
+            pts = [(rng.randint(0, WIDTH), y) for y in range(0, HEIGHT + 1, 240)]
+            od.line(pts, fill=accent_rgb + (18,), width=2)
 
-    if texture_style == "brushed_metal":
-        for y in range(0, HEIGHT, 12):
-            od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, rng.randint(3, 9)), width=2)
-    elif texture_style == "carbon_fiber":
-        for offset in range(-HEIGHT, WIDTH, 48):
-            od.line([(offset, 0), (offset + HEIGHT // 2, HEIGHT)], fill=(255, 255, 255, 7), width=14)
-    elif texture_style == "geometric_grid":
-        for x in range(0, WIDTH, 90):
-            od.line([(x, 0), (x, HEIGHT)], fill=(255, 255, 255, 10), width=1)
-        for y in range(0, HEIGHT, 90):
-            od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, 10), width=1)
-    else:
-        for offset in range(-HEIGHT, WIDTH, 90):
-            od.line([(offset, 0), (offset + HEIGHT // 2, HEIGHT)], fill=(255, 255, 255, 6), width=28)
+    elif family == 3:  # Architectural Grids
+        for x in range(0, WIDTH, step):
+            od.line([(x, 0), (x, HEIGHT)], fill=(255, 255, 255, alpha_base), width=1)
+        if digest % 3 != 0:
+            for y in range(0, HEIGHT, step):
+                od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, alpha_base), width=1)
+
+    elif family == 4:  # Waves & Acoustic
+        cx, cy = WIDTH // 2, HEIGHT // 2 + (digest % 300 - 150)
+        for rad in range(80, 980, step):
+            od.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], outline=accent_rgb + (12 + (digest % 16),), width=2)
+
+    elif family == 5:  # Dots & Halftone
+        r_dot = 2 + (digest % 4)
+        for y in range(20, HEIGHT, step):
+            for x in range(20, WIDTH, step):
+                ox = x + (step // 2 if (y // step) % 2 else 0)
+                od.ellipse([ox - r_dot, y - r_dot, ox + r_dot, y + r_dot], fill=(255, 255, 255, alpha_base + 4))
+
+    elif family == 6:  # Geometric & Lines
+        for off in range(-HEIGHT, WIDTH + HEIGHT, step):
+            if digest % 2 == 0:
+                od.line([(off, 0), (off - HEIGHT // 2, HEIGHT)], fill=accent_rgb + (10 + (digest % 12),), width=2)
+            else:
+                od.line([(0, off), (WIDTH, off - 220)], fill=(255, 255, 255, alpha_base), width=2)
+
+    elif family == 7:  # Grain & Matte
+        gw, gh = 270, 480
+        grain = Image.new("RGBA", (gw, gh), (0, 0, 0, 0))
+        px = grain.load()
+        spread = 15 + (digest % 35)
+        for y in range(gh):
+            for x in range(gw):
+                v = rng.randint(128 - spread, 128 + spread)
+                a = rng.randint(6, 18)
+                px[x, y] = (v, v, v, a)
+        img = Image.alpha_composite(img, grain.resize((WIDTH, HEIGHT), Image.Resampling.BILINEAR))
+
+    elif family == 8:  # Glass & Light
+        gx = rng.randint(180, WIDTH - 180)
+        gy = rng.randint(320, HEIGHT - 320)
+        for rad in range(460, 60, -35):
+            a = int(16 * (1 - rad / 460))
+            od.ellipse([gx - rad, gy - rad, gx + rad, gy + rad], fill=accent_rgb + (a,))
+
+    else:  # Editorial & Fabric
+        for x in range(0, WIDTH, 14 + (digest % 30)):
+            od.line([(x, 0), (x, HEIGHT)], fill=(255, 255, 255, rng.randint(3, 10)), width=2)
+        for y in range(0, HEIGHT, 40 + (digest % 80)):
+            od.line([(0, y), (WIDTH, y)], fill=accent_rgb + (7,), width=1)
 
     return Image.alpha_composite(img, overlay)
 
 
 def apply_radial_glow(img: Image.Image, accent_rgb: tuple[int, int, int]) -> Image.Image:
-    """Adds a soft radial spotlight glow behind the main broadcast card."""
     glow = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
     cx, cy = WIDTH // 2, int(HEIGHT * 0.48)
@@ -320,7 +427,7 @@ def apply_radial_glow(img: Image.Image, accent_rgb: tuple[int, int, int]) -> Ima
     return Image.alpha_composite(img, glow)
 
 
-def render_gradient_bg(base_rgb, accent_rgb, seed, category) -> Image.Image:
+def render_gradient_bg(base_rgb, accent_rgb, seed) -> Image.Image:
     base = Image.new("RGB", (WIDTH, HEIGHT), base_rgb)
     draw = ImageDraw.Draw(base)
     br, bg, bb = base_rgb
@@ -394,13 +501,13 @@ def build_slide_image(
         img_path.write_bytes(img_resp.generated_images[0].image.image_bytes)
         img = Image.open(img_path).convert("RGBA").resize((WIDTH, HEIGHT))
     except Exception:
-        img = render_gradient_bg(base_rgb, accent_rgb, idx, category)
+        img = render_gradient_bg(base_rgb, accent_rgb, idx)
 
-    # 68% dark readability overlay + radial glow + texture
+    # 68% dark readability overlay + radial glow + unique texture
     scrim = Image.new("RGBA", (WIDTH, HEIGHT), base_rgb + (174,))
     img = Image.alpha_composite(img, scrim)
     img = apply_radial_glow(img, accent_rgb)
-    img = apply_luxury_texture(img, idx, texture_style)
+    img = apply_luxury_texture(img, idx, texture_style, accent_rgb)
 
     draw = ImageDraw.Draw(img)
     fonts = load_fonts()
@@ -411,7 +518,7 @@ def build_slide_image(
     draw.rectangle([0, 0, top_fill, 10], fill=accent_rgb + (255,))
     draw.rectangle([SAFE_X, HEIGHT - SAFE_BOTTOM + 40, WIDTH - SAFE_X, HEIGHT - SAFE_BOTTOM + 44], fill=accent_rgb + (90,))
 
-    # --- TOP-LEFT CATEGORY PILL BADGE (inside safe zone) ---
+    # --- TOP-LEFT CATEGORY PILL BADGE ---
     pill_y = SAFE_TOP
     pill_w = 390
     draw.rounded_rectangle(
@@ -448,14 +555,14 @@ def build_slide_image(
     card_top = bar_y + 52
     wrapped_sub = "\n".join(textwrap.wrap(subtext, width=32))
 
-    # --- 4 DISTINCT BROADCAST LAYOUTS ---
-    if layout == "horizontal_bars" and len(bars) >= 2:
+    # --- CATEGORY-SPECIFIC DESIGN TYPES ---
+    if layout in ("scoreboard_bars", "equalizer_bars", "pulse_bars") and len(bars) >= 2:
         card_bottom = min(card_top + 460, HEIGHT - SAFE_BOTTOM - 120)
         draw.rounded_rectangle(
             [SAFE_X, card_top, WIDTH - SAFE_X, card_bottom],
-            radius=28,
-            fill=card_rgb + (215,),
-            outline=accent_rgb + (160,),
+            radius=28 if layout != "scoreboard_bars" else 16,
+            fill=card_rgb + (218,),
+            outline=accent_rgb + (175,),
             width=2,
         )
         row_h = (card_bottom - card_top - 60) // len(bars[:3])
@@ -471,52 +578,65 @@ def build_slide_image(
             track_y = ry + 32
             track_w = CONTENT_W - 72
             fill_w = int(track_w * (pct / 100.0))
-            draw.rounded_rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + track_w, track_y + 22], radius=11, fill=(255, 255, 255, 35))
-            draw.rounded_rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + fill_w, track_y + 22], radius=11, fill=accent_rgb + (255,))
-
+            if layout == "scoreboard_bars":
+                draw.rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + track_w, track_y + 18], fill=(255, 255, 255, 35))
+                draw.rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + fill_w, track_y + 18], fill=accent_rgb + (255,))
+            elif layout == "pulse_bars":
+                # Segmented rhythmic bar blocks for Afrobeats
+                segs = 14
+                seg_w = (track_w - (segs - 1) * 6) // segs
+                filled_segs = max(1, int(segs * (pct / 100.0)))
+                for sg in range(segs):
+                    sx = SAFE_X + 36 + sg * (seg_w + 6)
+                    col = accent_rgb + (255,) if sg < filled_segs else (255, 255, 255, 30)
+                    draw.rounded_rectangle([sx, track_y, sx + seg_w, track_y + 24], radius=4, fill=col)
+            else:  # equalizer_bars
+                draw.rounded_rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + track_w, track_y + 22], radius=11, fill=(255, 255, 255, 35))
+                draw.rounded_rectangle([SAFE_X + 36, track_y, SAFE_X + 36 + fill_w, track_y + 22], radius=11, fill=accent_rgb + (255,))
         sub_y = card_bottom + 42
 
-    elif layout == "numbered_list":
+    elif layout in ("fixture_list", "chart_countdown", "rhythm_list"):
         row_y = card_top + 10
-        points = bars[:3] if len(bars) >= 2 else [
-            {"label": headline, "value": hero_stat},
-        ]
+        points = bars[:3] if len(bars) >= 2 else [{"label": headline, "value": hero_stat}]
         for b_i, item in enumerate(points):
+            rad = 10 if layout == "fixture_list" else 24
             draw.rounded_rectangle(
                 [SAFE_X, row_y, WIDTH - SAFE_X, row_y + 120],
-                radius=22,
-                fill=card_rgb + (210,),
-                outline=(255, 255, 255, 35),
+                radius=rad,
+                fill=card_rgb + (214,),
+                outline=accent_rgb + (120 if layout == "rhythm_list" else 55),
                 width=2,
             )
-            draw.text((SAFE_X + 44, row_y + 60), f"0{b_i + 1}", fill=accent_rgb + (255,), font=fonts["num"], anchor="lm")
-            draw.text((SAFE_X + 145, row_y + 60), str(item.get("label", ""))[:20].upper(), fill=(255, 255, 255), font=fonts["label"], anchor="lm")
+            if layout == "fixture_list":
+                draw.rectangle([SAFE_X, row_y, SAFE_X + 10, row_y + 120], fill=accent_rgb + (255,))
+            tag = f"#{b_i + 1}" if layout == "chart_countdown" else f"0{b_i + 1}"
+            draw.text((SAFE_X + 44, row_y + 60), tag, fill=accent_rgb + (255,), font=fonts["num"], anchor="lm")
+            draw.text((SAFE_X + 148, row_y + 60), str(item.get("label", ""))[:19].upper(), fill=(255, 255, 255), font=fonts["label"], anchor="lm")
             draw.text((WIDTH - SAFE_X - 36, row_y + 60), str(item.get("value", ""))[:10].upper(), fill=accent2_rgb + (235,), font=fonts["label"], anchor="rm")
             row_y += 144
         sub_y = row_y + 24
 
-    elif layout == "split_stat_card":
+    elif layout in ("tactical_split", "dual_chart_split", "crossover_split"):
         box_w = (CONTENT_W - 28) // 2
         card_h = 300
+        rad = 12 if layout == "tactical_split" else 28
         left_val = str(bars[0]["value"]) if len(bars) >= 1 else hero_stat
         left_lbl = str(bars[0]["label"])[:14].upper() if len(bars) >= 1 else cfg["label"]
         right_val = str(bars[1]["value"]) if len(bars) >= 2 else f"{idx:02d}/{SLIDE_COUNT:02d}"
         right_lbl = str(bars[1]["label"])[:14].upper() if len(bars) >= 2 else "RANK"
 
-        # Left glass box
-        draw.rounded_rectangle([SAFE_X, card_top, SAFE_X + box_w, card_top + card_h], radius=26, fill=card_rgb + (220,), outline=accent_rgb + (180,), width=2)
+        draw.rounded_rectangle([SAFE_X, card_top, SAFE_X + box_w, card_top + card_h], radius=rad, fill=card_rgb + (220,), outline=accent_rgb + (185,), width=2)
         draw.text((SAFE_X + box_w // 2, card_top + 115), left_val.upper(), fill=accent_rgb + (255,), font=fonts["num"], anchor="mm")
         draw.text((SAFE_X + box_w // 2, card_top + 210), left_lbl, fill=accent2_rgb + (220,), font=fonts["badge"], anchor="mm")
 
-        # Right glass box
         rx = SAFE_X + box_w + 28
-        draw.rounded_rectangle([rx, card_top, rx + box_w, card_top + card_h], radius=26, fill=card_rgb + (220,), outline=(255, 255, 255, 65), width=2)
+        draw.rounded_rectangle([rx, card_top, rx + box_w, card_top + card_h], radius=rad, fill=card_rgb + (220,), outline=(255, 255, 255, 70), width=2)
         draw.text((rx + box_w // 2, card_top + 115), right_val.upper(), fill=(255, 255, 255), font=fonts["num"], anchor="mm")
         draw.text((rx + box_w // 2, card_top + 210), right_lbl, fill=accent2_rgb + (220,), font=fonts["badge"], anchor="mm")
 
         sub_y = card_top + card_h + 52
 
-    else:  # spotlight_metric
+    else:  # record_spotlight / vinyl_spotlight / stage_spotlight
         card_h = 340
         draw.rounded_rectangle(
             [SAFE_X, card_top, WIDTH - SAFE_X, card_top + card_h],
@@ -525,6 +645,13 @@ def build_slide_image(
             outline=accent_rgb + (200,),
             width=2,
         )
+        if layout == "vinyl_spotlight":
+            cx, cy = WIDTH // 2, card_top + card_h // 2
+            for ring in (120, 140, 160):
+                draw.ellipse([cx - ring, cy - ring, cx + ring, cy + ring], outline=accent_rgb + (45,), width=2)
+        elif layout == "stage_spotlight":
+            draw.line([(SAFE_X + 60, card_top + 36), (WIDTH - SAFE_X - 60, card_top + 36)], fill=accent_rgb + (180,), width=4)
+            draw.line([(SAFE_X + 60, card_top + card_h - 36), (WIDTH - SAFE_X - 60, card_top + card_h - 36)], fill=accent_rgb + (180,), width=4)
         draw.text(
             (WIDTH // 2, card_top + card_h // 2),
             hero_stat.upper(),
@@ -558,14 +685,12 @@ def compile_video(slides: list[Path], out_mp4: Path) -> Path:
 
     for i, s in enumerate(slides):
         inputs += ["-loop", "1", "-t", str(SLIDE_DURATION), "-i", str(s.resolve())]
-        # Slow Ken Burns zoom from 1.00 to 1.05
         filter_parts.append(
             f"[{i}:v]scale=1200:-1,"
             f"zoompan=z='min(zoom+0.00055,1.05)':d={frames_per_slide}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS},"
             f"setsar=1,format=yuv420p[v{i}]"
         )
 
-    # Chain 0.25s xfade transitions
     prev = "v0"
     for i in range(1, len(slides)):
         offset = round(i * (SLIDE_DURATION - TRANSITION_DUR), 2)
@@ -645,7 +770,7 @@ if __name__ == "__main__":
 
     themes = THEMES.copy()
     textures = TEXTURES.copy()
-    layouts = LAYOUT_VARIANTS.copy()
+    layouts = CATEGORY_CONFIG[category]["layouts"].copy()
     random.shuffle(themes)
     random.shuffle(textures)
     random.shuffle(layouts)
