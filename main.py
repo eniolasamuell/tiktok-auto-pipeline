@@ -3,6 +3,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import textwrap
 import time
@@ -305,6 +306,18 @@ def _call_openai_compat(url: str, api_key: str, model: str, prompt: str) -> str:
     return resp.json()["choices"][0]["message"]["content"].strip()
 
 
+def strip_engagement_sentences(text: str) -> str:
+    """Removes any sentence containing engagement words (follow, like, comment, share, subscribe, etc.)."""
+    banned = re.compile(
+        r"\b(follow|follows|following|like|likes|comment|comments|commenting|"
+        r"share|shares|sharing|subscribe|repost|save this|tag a friend|drop your)\b",
+        re.IGNORECASE,
+    )
+    sentences = re.split(r"(?<=[.!?])\s+", text.strip())
+    kept = [s.strip() for s in sentences if s.strip() and not banned.search(s)]
+    return " ".join(kept).strip()
+
+
 def generate_verified_plan(
     category: str,
     is_weekend_results: bool = False,
@@ -367,7 +380,7 @@ def generate_verified_plan(
             "Slide 3 MUST immediately reveal the ANSWER (e.g., headline='ANSWER: BURNA BOY', hero_stat='BURNA BOY', subtext='One short verified fact about the artist.').\n"
             "- Slides 4 and 5 (Round 2): Slide 4 MUST be the QUESTION slide for a DIFFERENT letter (e.g., 'S'). "
             "Slide 5 MUST immediately reveal the ANSWER on the next slide.\n"
-            "- Slide 6 (Bonus Round / Wrap before closing): Give one final bonus letter prompt or quick recap (e.g., headline='BONUS: LETTER T', hero_stat='T', subtext='Drop an artist starting with T in the comments.').\n"
+            "- Slide 6 (Bonus Round / Wrap before closing): Give one final bonus letter prompt or quick recap (e.g., headline='BONUS: LETTER T', hero_stat='T', subtext='Name an artist starting with T.').\n"
             "- Every answer MUST be a real, widely known artist whose stage name starts with that exact letter and is spelled 100% accurately."
         )
     else:
@@ -396,6 +409,11 @@ SLIDE STRUCTURE (EXACTLY 7 SLIDES):
 - Slides 2 to 6 (CONTENT SLIDES): Follow the exact instructions above.
 - Slide 7 (CLOSING SLIDE): Use headline="THANKS FOR WATCHING" and subtext="Follow for more.".
 
+STRICT CAPTION RULES:
+- `caption` MUST be 1 to 2 purely informative, factual sentences about the topic.
+- DO NOT include "follow for more", "follow", "like", "comment", "comments", "share", "subscribe", "save this", "tag a friend", or ANY engagement/call-to-action word or sentence in `caption`.
+- DO NOT include any keywords or hashtags inside `caption`.
+
 STRICT CONTENT, TONE & SAFETY RULES:
 - Family-friendly and suitable for ALL age groups.
 - FACTS ONLY: Every statement must be objective, verifiable, and accurate.
@@ -417,7 +435,7 @@ STRICT CONTENT, TONE & SAFETY RULES:
 Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
 {{
   "topic": "Exact verified positive topic title",
-  "caption": "Engaging 1-2 complete family-friendly, factual sentences (DO NOT include keywords here).",
+  "caption": "1-2 purely factual, family-friendly sentences with NO engagement words and NO keywords.",
   "keywords": ["keyword one", "keyword two", "keyword three", "keyword four", "keyword five", "keyword six"],
   "slides": [
     {{
@@ -861,7 +879,6 @@ def build_slide_image(
         for b_i, item in enumerate(songs):
             ry = card_top + 24 + b_i * row_h
             cy = ry + row_h // 2
-            # Subtle unordered bullet dot
             draw.ellipse([SAFE_X + 42, cy - 7, SAFE_X + 56, cy + 7], fill=accent_rgb + (255,))
             song_title = str(item.get("label", ""))[:28].upper()
             draw.text((SAFE_X + 82, cy), song_title, fill=(255, 255, 255), font=fonts["song"], anchor="lm")
@@ -1239,10 +1256,14 @@ def upload_to_catbox(file_path: Path) -> str:
 
 
 def send_to_webhook(video_path: Path, plan: dict):
-    caption = plan["caption"].strip()
+    raw_caption = plan["caption"].strip()
+    caption = strip_engagement_sentences(raw_caption)
+    if not caption:
+        caption = plan["topic"].strip()
+
     clean_keywords = [kw.lstrip("#").strip() for kw in plan.get("keywords", []) if kw.strip()]
     keywords_str = ", ".join(clean_keywords)
-    # Main caption paragraph + an empty paragraph before keywords
+    # Main caption paragraph + an empty paragraph separating it from keywords
     full_caption = f"{caption}\n\n\n{keywords_str}" if keywords_str else caption
 
     video_url = upload_to_catbox(video_path)
