@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 # ---------- CONFIG ----------
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
 POST_WEBHOOK_URL = os.environ["POST_WEBHOOK_URL"]
 
 OUT_DIR = Path("output")
@@ -256,6 +257,24 @@ def pick_category() -> str:
     return random.choices(categories, weights=weights, k=1)[0]
 
 
+def _call_openai_compat(url: str, api_key: str, model: str, prompt: str) -> str:
+    resp = requests.post(
+        url,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.3,
+        },
+        timeout=60,
+    )
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"].strip()
+
+
 def generate_verified_plan(category: str) -> dict:
     cfg = CATEGORY_CONFIG[category]
     today_str = NOW_WAT.strftime("%A, %B %d, %Y at %I:%M %p WAT")
@@ -304,34 +323,49 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
   ]
 }}
 """
-    models_to_try = [
-        "gemini-3.5-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-    ]
-
-    resp = None
+    raw = None
     last_err = None
-    for model_name in models_to_try:
-        for attempt in range(3):
+
+    # 1. Try Gemini first (short retries for 503 spikes)
+    for model_name in ("gemini-3.5-flash-lite", "gemini-3.5-flash"):
+        for attempt, delay in enumerate((5, 10), start=1):
             try:
                 resp = client.models.generate_content(
                     model=model_name,
                     contents=prompt,
                     config=types.GenerateContentConfig(temperature=0.3),
                 )
+                raw = resp.text.strip()
+                print(f"Succeeded via Gemini ({model_name})")
                 break
             except Exception as e:
                 last_err = e
-                print(f"[{model_name}] attempt {attempt + 1} failed: {e}")
-                time.sleep(2 ** (attempt + 1))  # 2s, 4s, 8s backoff
-        if resp is not None:
+                print(f"[gemini/{model_name}] attempt {attempt} failed: {e}")
+                if "404" in str(e) or "NOT_FOUND" in str(e):
+                    break
+                time.sleep(delay)
+        if raw:
             break
 
-    if resp is None:
+    # 2. Automatic fallback to Groq (if GROQ_API_KEY is set)
+    if not raw and GROQ_API_KEY:
+        for model_name in ("openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"):
+            try:
+                raw = _call_openai_compat(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    GROQ_API_KEY,
+                    model_name,
+                    prompt,
+                )
+                print(f"Succeeded via Groq ({model_name})")
+                break
+            except Exception as e:
+                last_err = e
+                print(f"[groq/{model_name}] failed: {e}")
+
+    if not raw:
         raise last_err
 
-    raw = resp.text.strip()
     if raw.startswith("```"):
         raw = raw.split("```")[1]
         if raw.startswith("json"):
