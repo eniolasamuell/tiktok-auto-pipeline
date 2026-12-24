@@ -9,6 +9,9 @@ on:
     - cron: '30 22 * * *'  # 11:30 PM WAT
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build_and_draft:
     runs-on: ubuntu-latest
@@ -26,5 +29,6 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           POST_WEBHOOK_URL: ${{ secrets.POST_WEBHOOK_URL }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
           POST_MODE: draft
         run: python live_promo_drafts.py
