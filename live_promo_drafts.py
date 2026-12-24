@@ -6,11 +6,12 @@ import subprocess
 import textwrap
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 from google import genai
 from google.genai import types
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # ---------- CONFIG ----------
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
@@ -20,6 +21,7 @@ POST_MODE = os.environ.get("POST_MODE", "draft")
 OUT_DIR = Path("output_live_promo")
 OUT_DIR.mkdir(exist_ok=True)
 SOUNDS_DIR = Path("assets/sounds")
+DESKS_DIR = Path("assets/desks")  # Optional: drop real 9:16 desk photos here
 
 WIDTH, HEIGHT = 1080, 1920
 FPS = 30
@@ -28,8 +30,8 @@ TOTAL_DURATION = 39.0  # Exact 39-second video
 # 4 segments: 3 overlaps of 0.25s = 0.75s -> raw sum = 39.75s -> final = 39.0s
 TRANSITION_DUR = 0.25
 SEG_DURATIONS = [
-    4.0,   # 0.0 - 4.0s    : Strong instant first 2-second hook
-    12.0,  # 3.75 - 15.75s : Setup card
+    4.5,   # 0.0 - 4.5s    : Strong instant opening hook
+    11.5,  # 4.25 - 15.75s : Setup card
     12.0,  # 15.5 - 27.5s  : Clarity / value card
     11.75, # 27.25 - 39.0s : Arrow-only CTA pointing down-left (corner kept clear)
 ]
@@ -88,6 +90,7 @@ for s_key, s_desc, s_props in _DESK_SURFACES:
 # ---------- ROTATING HOOK & CALLOUT COPY (ENGLISH ONLY, ZERO ENGAGEMENT BAIT) ----------
 COPY_VARIANTS = [
     {
+        "badge": "EVENING LIVE",
         "hook": "Ready to go LIVE?",
         "hook_sub": "All it takes is your phone.",
         "card1_title": "SIMPLE SETUP",
@@ -98,6 +101,7 @@ COPY_VARIANTS = [
         "keywords": ["go live", "live setup", "creator desk", "mobile live", "minimal setup"],
     },
     {
+        "badge": "CLEAN SETUP",
         "hook": "Start from your desk.",
         "hook_sub": "Keep the setup effortless.",
         "card1_title": "ONE SCREEN",
@@ -108,6 +112,7 @@ COPY_VARIANTS = [
         "keywords": ["live streaming", "desk setup", "simple live", "creator tips", "phone setup"],
     },
     {
+        "badge": "ZERO GEAR",
         "hook": "Start in seconds.",
         "hook_sub": "Your phone is already ready.",
         "card1_title": "ZERO STRESS",
@@ -118,6 +123,7 @@ COPY_VARIANTS = [
         "keywords": ["live desk", "easy setup", "live creator", "minimalist desk", "go live"],
     },
     {
+        "badge": "CALM SPACE",
         "hook": "Keep it simple.",
         "hook_sub": "Great sessions start clean.",
         "card1_title": "CALM SPACE",
@@ -128,6 +134,7 @@ COPY_VARIANTS = [
         "keywords": ["evening desk", "live studio", "minimal setup", "creator space", "go live"],
     },
     {
+        "badge": "MOBILE LIVE",
         "hook": "Just your phone.",
         "hook_sub": "That is all it takes.",
         "card1_title": "FAST START",
@@ -138,6 +145,7 @@ COPY_VARIANTS = [
         "keywords": ["live setup", "phone live", "creator desk", "clean setup", "start live"],
     },
     {
+        "badge": "TONIGHT",
         "hook": "Going LIVE tonight?",
         "hook_sub": "A clear frame is enough.",
         "card1_title": "QUIET CORNER",
@@ -175,14 +183,28 @@ def load_fonts():
         bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
         reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
         return {
-            "hook": ImageFont.truetype(bold, 88),
-            "sub": ImageFont.truetype(reg, 42),
-            "card_title": ImageFont.truetype(bold, 56),
+            "badge": ImageFont.truetype(bold, 30),
+            "hook": ImageFont.truetype(bold, 96),
+            "sub": ImageFont.truetype(reg, 44),
+            "card_title": ImageFont.truetype(bold, 58),
             "card_body": ImageFont.truetype(reg, 40),
         }
     except OSError:
         f = ImageFont.load_default()
-        return {k: f for k in ("hook", "sub", "card_title", "card_body")}
+        return {k: f for k in ("badge", "hook", "sub", "card_title", "card_body")}
+
+
+def apply_gradient_scrim(bg: Image.Image, base_rgb: tuple[int, int, int], max_alpha: int = 155) -> Image.Image:
+    """Darker behind text, lighter at edges so the desk surface stays clearly visible."""
+    scrim = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(scrim)
+    br, bg_c, bb = base_rgb
+    for y in range(HEIGHT):
+        t = y / HEIGHT
+        alpha = int(max_alpha * (0.35 + 0.55 * (1.0 - abs(t - 0.42) * 1.4)))
+        alpha = max(30, min(max_alpha, alpha))
+        draw.line([(0, y), (WIDTH, y)], fill=(br, bg_c, bb, alpha))
+    return Image.alpha_composite(bg, scrim)
 
 
 def render_fallback_bg(base_rgb, accent_rgb) -> Image.Image:
@@ -192,60 +214,99 @@ def render_fallback_bg(base_rgb, accent_rgb) -> Image.Image:
     r, g, b = accent_rgb
     for y in range(HEIGHT):
         ratio = y / HEIGHT
-        glow = max(0.0, 1.0 - abs(ratio - 0.35) * 1.6)
+        glow = max(0.0, 1.0 - abs(ratio - 0.38) * 1.5)
         draw.line(
             [(0, y), (WIDTH, y)],
             fill=(
-                min(255, int(br + r * 0.25 * glow)),
-                min(255, int(bg + g * 0.25 * glow)),
-                min(255, int(bb + b * 0.28 * glow)),
+                min(255, int(br + r * 0.28 * glow)),
+                min(255, int(bg + g * 0.28 * glow)),
+                min(255, int(bb + b * 0.32 * glow)),
             ),
         )
-    return base.convert("RGBA")
+    orb = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    od = ImageDraw.Draw(orb)
+    od.ellipse([WIDTH // 2 - 420, 260, WIDTH // 2 + 420, 1100], fill=accent_rgb + (55,))
+    orb = orb.filter(ImageFilter.GaussianBlur(120))
+    return Image.alpha_composite(base.convert("RGBA"), orb)
 
 
-def generate_desk_background(variant: dict, out_path: Path) -> Image.Image:
+def generate_desk_background(variant: dict, out_path: Path, rng: random.Random) -> Image.Image:
+    # 0. Use local real desk photos first if present in assets/desks/
+    if DESKS_DIR.exists():
+        local_imgs = [p for p in DESKS_DIR.iterdir() if p.suffix.lower() in {".jpg", ".jpeg", ".png", ".webp"}]
+        if local_imgs:
+            chosen = rng.choice(local_imgs)
+            print(f"Using local desk photo: {chosen}")
+            return Image.open(chosen).convert("RGBA").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+
+    # 1. Option 3: Gemini API (Nano Banana)
+    try:
+        resp = client.models.generate_content(
+            model="gemini-nano-banana-3",
+            contents=variant["prompt"],
+            config=types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+            ),
+        )
+        for part in resp.candidates[0].content.parts:
+            if part.inline_data and part.inline_data.data:
+                out_path.write_bytes(part.inline_data.data)
+                print(f"Generated Gemini (Nano Banana) desk photo: {variant['name']}")
+                return Image.open(out_path).convert("RGBA").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+        raise ValueError("No image data returned by Gemini")
+    except Exception as e:
+        print(f"[WARNING] Gemini image generation failed ({type(e).__name__}: {e}). Trying Pollinations.ai...")
+
+    # 2. Option 1: Free Pollinations.ai fallback (no API key required)
+    try:
+        encoded = quote(variant["prompt"])
+        url = f"https://image.pollinations.ai/prompt/{encoded}?width=432&height=768"
+        r = requests.get(url, timeout=90)
+        r.raise_for_status()
+        out_path.write_bytes(r.content)
+        print(f"Generated Pollinations.ai desk photo: {variant['name']}")
+        return Image.open(out_path).convert("RGBA").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+    except Exception as e:
+        print(f"[WARNING] Pollinations.ai failed ({type(e).__name__}: {e}). Using studio gradient fallback.")
+
+    # 3. Last-resort studio gradient fallback
     base_rgb = hex_to_rgb(variant["bg"])
     accent_rgb = hex_to_rgb(variant["accent"])
-    try:
-        resp = client.models.generate_images(
-            model="imagen-3.0-generate-002",
-            prompt=variant["prompt"],
-            config=types.GenerateImagesConfig(number_of_images=1, aspect_ratio="9:16"),
-        )
-        out_path.write_bytes(resp.generated_images[0].image.image_bytes)
-        return Image.open(out_path).convert("RGBA").resize((WIDTH, HEIGHT))
-    except Exception as e:
-        print(f"Imagen fallback used ({e})")
-        return render_fallback_bg(base_rgb, accent_rgb)
+    return render_fallback_bg(base_rgb, accent_rgb)
+
+
+def draw_shadow_text(draw, xy, text, font, fill, anchor="ma", align="center", spacing=14):
+    x, y = xy
+    draw.multiline_text((x + 4, y + 6), text, fill=(0, 0, 0, 180), font=font, spacing=spacing, anchor=anchor, align=align)
+    draw.multiline_text((x, y), text, fill=fill, font=font, spacing=spacing, anchor=anchor, align=align)
 
 
 def draw_arrow_only(draw: ImageDraw.ImageDraw, style: str, color: tuple[int, int, int, int]):
     """Draws a clean downward-left arrow with NO words. Bottom-left corner (y>1480, x<500) stays completely clear."""
     if style == "solid_sleek":
         start, end = (340, 1210), (205, 1410)
-        draw.line([start, end], fill=color, width=12)
+        draw.line([start, end], fill=color, width=14)
         ex, ey = end
-        draw.polygon([(ex, ey), (ex + 46, ey - 10), (ex + 10, ey - 48)], fill=color)
+        draw.polygon([(ex, ey), (ex + 48, ey - 10), (ex + 10, ey - 50)], fill=color)
 
     elif style == "double_chevron":
         for dy in (0, 56):
             cx, cy = 260, 1295 + dy
-            draw.line([(cx - 42, cy - 28), (cx, cy + 16), (cx + 42, cy - 28)], fill=color, width=12)
+            draw.line([(cx - 44, cy - 28), (cx, cy + 18), (cx + 44, cy - 28)], fill=color, width=13)
 
     elif style == "outlined_bold":
         start, end = (330, 1205), (200, 1400)
-        draw.line([start, end], fill=(255, 255, 255, 220), width=18)
-        draw.line([start, end], fill=color, width=10)
+        draw.line([start, end], fill=(255, 255, 255, 230), width=20)
+        draw.line([start, end], fill=color, width=11)
         ex, ey = end
-        draw.polygon([(ex - 4, ey + 6), (ex + 50, ey - 6), (ex + 12, ey - 50)], fill=(255, 255, 255, 220))
-        draw.polygon([(ex, ey), (ex + 42, ey - 10), (ex + 10, ey - 42)], fill=color)
+        draw.polygon([(ex - 4, ey + 6), (ex + 52, ey - 6), (ex + 12, ey - 52)], fill=(255, 255, 255, 230))
+        draw.polygon([(ex, ey), (ex + 44, ey - 10), (ex + 10, ey - 44)], fill=color)
 
     else:  # curved_minimal
         pts = [(370, 1185), (330, 1265), (275, 1340), (210, 1410)]
-        draw.line(pts, fill=color, width=11, joint="curve")
+        draw.line(pts, fill=color, width=12, joint="curve")
         ex, ey = pts[-1]
-        draw.polygon([(ex, ey), (ex + 46, ey - 12), (ex + 8, ey - 46)], fill=color)
+        draw.polygon([(ex, ey), (ex + 48, ey - 12), (ex + 8, ey - 48)], fill=color)
 
 
 def build_segment_image(
@@ -255,74 +316,46 @@ def build_segment_image(
     seg_idx: int,
     arrow_style: str,
 ) -> Path:
-    img = bg_img.copy()
     base_rgb = hex_to_rgb(variant["bg"])
     card_rgb = hex_to_rgb(variant["card"])
     accent_rgb = hex_to_rgb(variant["accent"])
     accent2_rgb = hex_to_rgb(variant["accent2"])
 
-    # Soft dark scrim for readability
-    scrim = Image.new("RGBA", (WIDTH, HEIGHT), base_rgb + (145,))
-    img = Image.alpha_composite(img, scrim)
+    img = apply_gradient_scrim(bg_img.copy(), base_rgb, max_alpha=155)
     draw = ImageDraw.Draw(img)
     fonts = load_fonts()
 
     # Subtle top progress bar
     progress_w = int(WIDTH * ((seg_idx + 1) / len(SEG_DURATIONS)))
-    draw.rectangle([0, 0, WIDTH, 8], fill=(255, 255, 255, 30))
-    draw.rectangle([0, 0, progress_w, 8], fill=accent_rgb + (255,))
+    draw.rectangle([0, 0, WIDTH, 10], fill=(255, 255, 255, 35))
+    draw.rectangle([0, 0, progress_w, 10], fill=accent_rgb + (255,))
 
     if seg_idx == 0:
-        # Segment 1: Strong instant first 2-second hook
+        # Catchy kicker pill badge
+        badge_text = copy["badge"]
+        bb = draw.textbbox((0, 0), badge_text, font=fonts["badge"])
+        bw, bh = bb[2] - bb[0], bb[3] - bb[1]
+        pill_x1 = (WIDTH - bw) // 2 - 36
+        pill_x2 = (WIDTH + bw) // 2 + 36
+        draw.rounded_rectangle([pill_x1, 310, pill_x2, 310 + bh + 28], radius=30, fill=accent_rgb + (235,))
+        draw.text((WIDTH // 2, 324), badge_text, fill=base_rgb, font=fonts["badge"], anchor="ma")
+
+        # Bold shadowed hook headline
         hook_wrapped = "\n".join(textwrap.wrap(copy["hook"], width=12))
-        draw.multiline_text(
-            (WIDTH // 2, 340),
-            hook_wrapped,
-            fill=(255, 255, 255),
-            font=fonts["hook"],
-            spacing=14,
-            anchor="ma",
-            align="center",
-        )
-        hb = draw.multiline_textbbox((WIDTH // 2, 340), hook_wrapped, font=fonts["hook"], spacing=14, anchor="ma", align="center")
-        draw.rounded_rectangle([WIDTH // 2 - 90, hb[3] + 34, WIDTH // 2 + 90, hb[3] + 42], radius=4, fill=accent_rgb + (255,))
-        draw.text(
-            (WIDTH // 2, hb[3] + 92),
-            copy["hook_sub"],
-            fill=accent2_rgb,
-            font=fonts["sub"],
-            anchor="ma",
-        )
+        draw_shadow_text(draw, (WIDTH // 2, 430), hook_wrapped, fonts["hook"], (255, 255, 255))
+        hb = draw.multiline_textbbox((WIDTH // 2, 430), hook_wrapped, font=fonts["hook"], spacing=14, anchor="ma", align="center")
+        draw.rounded_rectangle([WIDTH // 2 - 100, hb[3] + 38, WIDTH // 2 + 100, hb[3] + 48], radius=5, fill=accent_rgb + (255,))
+        draw_shadow_text(draw, (WIDTH // 2, hb[3] + 95), copy["hook_sub"], fonts["sub"], accent2_rgb)
 
-    elif seg_idx == 1:
-        card_box = [110, 640, WIDTH - 110, 1140]
-        draw.rounded_rectangle(card_box, radius=32, fill=card_rgb + (225,), outline=accent_rgb + (180,), width=2)
-        draw.text((WIDTH // 2, 740), copy["card1_title"], fill=accent_rgb, font=fonts["card_title"], anchor="mm")
-        body_wrapped = "\n".join(textwrap.wrap(copy["card1_body"], width=26))
-        draw.multiline_text(
-            (WIDTH // 2, 850),
-            body_wrapped,
-            fill=(255, 255, 255),
-            font=fonts["card_body"],
-            spacing=16,
-            anchor="ma",
-            align="center",
-        )
-
-    elif seg_idx == 2:
-        card_box = [110, 660, WIDTH - 110, 1120]
-        draw.rounded_rectangle(card_box, radius=32, fill=card_rgb + (225,), outline=accent_rgb + (180,), width=2)
-        draw.text((WIDTH // 2, 760), copy["card2_title"], fill=accent_rgb, font=fonts["card_title"], anchor="mm")
-        body_wrapped = "\n".join(textwrap.wrap(copy["card2_body"], width=26))
-        draw.multiline_text(
-            (WIDTH // 2, 865),
-            body_wrapped,
-            fill=(255, 255, 255),
-            font=fonts["card_body"],
-            spacing=16,
-            anchor="ma",
-            align="center",
-        )
+    elif seg_idx in (1, 2):
+        title = copy["card1_title"] if seg_idx == 1 else copy["card2_title"]
+        body = copy["card1_body"] if seg_idx == 1 else copy["card2_body"]
+        card_box = [95, 650, WIDTH - 95, 1130]
+        draw.rounded_rectangle(card_box, radius=32, fill=card_rgb + (205,), outline=accent_rgb + (200,), width=3)
+        draw.rounded_rectangle([card_box[0] + 28, card_box[1] + 54, card_box[0] + 38, card_box[3] - 54], radius=5, fill=accent_rgb + (255,))
+        draw.text((WIDTH // 2 + 10, 755), title, fill=accent_rgb, font=fonts["card_title"], anchor="mm")
+        body_wrapped = "\n".join(textwrap.wrap(body, width=25))
+        draw_shadow_text(draw, (WIDTH // 2 + 10, 860), body_wrapped, fonts["card_body"], (255, 255, 255))
 
     else:
         # Segment 4: Clean arrow ONLY pointing toward bottom-left corner (NO CTA words, NO fake button)
@@ -347,11 +380,11 @@ def compile_39s_video(segments: list[Path], out_mp4: Path) -> Path:
 
     for i, (seg_path, dur) in enumerate(zip(segments, SEG_DURATIONS)):
         frames = int(round(dur * FPS))
-        zoom_step = round(0.06 / max(1, frames), 6)
+        zoom_step = round(0.08 / max(1, frames), 6)
         inputs += ["-loop", "1", "-t", str(dur), "-i", str(seg_path.resolve())]
         filter_parts.append(
             f"[{i}:v]scale=1200:-1,"
-            f"zoompan=z='min(zoom+{zoom_step},1.06)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS},"
+            f"zoompan=z='min(zoom+{zoom_step},1.08)':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={WIDTH}x{HEIGHT}:fps={FPS},"
             f"setsar=1,format=yuv420p[v{i}]"
         )
 
@@ -438,7 +471,7 @@ if __name__ == "__main__":
 
     print(f"[{NOW_WAT.isoformat()}] Building 39s LIVE promo draft: {variant['name']} | arrow={arrow_style}")
     bg_path = OUT_DIR / "bg_raw.png"
-    bg_img = generate_desk_background(variant, bg_path)
+    bg_img = generate_desk_background(variant, bg_path, rng)
 
     seg_paths = [
         build_segment_image(bg_img, variant, copy, i, arrow_style)
