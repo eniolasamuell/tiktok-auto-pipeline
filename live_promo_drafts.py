@@ -90,7 +90,6 @@ for s_key, s_desc, s_props in _DESK_SURFACES:
 # ---------- ROTATING HOOK & CALLOUT COPY (ENGLISH ONLY, ZERO ENGAGEMENT BAIT) ----------
 COPY_VARIANTS = [
     {
-        "badge": "EVENING LIVE",
         "hook": "Ready to go LIVE?",
         "hook_sub": "All it takes is your phone.",
         "card1_title": "SIMPLE SETUP",
@@ -101,7 +100,6 @@ COPY_VARIANTS = [
         "keywords": ["go live", "live setup", "creator desk", "mobile live", "minimal setup"],
     },
     {
-        "badge": "CLEAN SETUP",
         "hook": "Start from your desk.",
         "hook_sub": "Keep the setup effortless.",
         "card1_title": "ONE SCREEN",
@@ -112,7 +110,6 @@ COPY_VARIANTS = [
         "keywords": ["live streaming", "desk setup", "simple live", "creator tips", "phone setup"],
     },
     {
-        "badge": "ZERO GEAR",
         "hook": "Start in seconds.",
         "hook_sub": "Your phone is already ready.",
         "card1_title": "ZERO STRESS",
@@ -123,7 +120,6 @@ COPY_VARIANTS = [
         "keywords": ["live desk", "easy setup", "live creator", "minimalist desk", "go live"],
     },
     {
-        "badge": "CALM SPACE",
         "hook": "Keep it simple.",
         "hook_sub": "Great sessions start clean.",
         "card1_title": "CALM SPACE",
@@ -134,7 +130,6 @@ COPY_VARIANTS = [
         "keywords": ["evening desk", "live studio", "minimal setup", "creator space", "go live"],
     },
     {
-        "badge": "MOBILE LIVE",
         "hook": "Just your phone.",
         "hook_sub": "That is all it takes.",
         "card1_title": "FAST START",
@@ -145,7 +140,6 @@ COPY_VARIANTS = [
         "keywords": ["live setup", "phone live", "creator desk", "clean setup", "start live"],
     },
     {
-        "badge": "TONIGHT",
         "hook": "Going LIVE tonight?",
         "hook_sub": "A clear frame is enough.",
         "card1_title": "QUIET CORNER",
@@ -183,7 +177,6 @@ def load_fonts():
         bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
         reg = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
         return {
-            "badge": ImageFont.truetype(bold, 30),
             "hook": ImageFont.truetype(bold, 96),
             "sub": ImageFont.truetype(reg, 44),
             "card_title": ImageFont.truetype(bold, 58),
@@ -191,7 +184,7 @@ def load_fonts():
         }
     except OSError:
         f = ImageFont.load_default()
-        return {k: f for k in ("badge", "hook", "sub", "card_title", "card_body")}
+        return {k: f for k in ("hook", "sub", "card_title", "card_body")}
 
 
 def apply_gradient_scrim(bg: Image.Image, base_rgb: tuple[int, int, int], max_alpha: int = 155) -> Image.Image:
@@ -239,7 +232,7 @@ def generate_desk_background(variant: dict, out_path: Path, rng: random.Random) 
             print(f"Using local desk photo: {chosen}")
             return Image.open(chosen).convert("RGBA").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
 
-    # 1. Option 3: Gemini API (Nano Banana)
+    # 1. Primary: Gemini API (Nano Banana)
     try:
         resp = client.models.generate_content(
             model="gemini-nano-banana-3",
@@ -257,7 +250,7 @@ def generate_desk_background(variant: dict, out_path: Path, rng: random.Random) 
     except Exception as e:
         print(f"[WARNING] Gemini image generation failed ({type(e).__name__}: {e}). Trying Pollinations.ai...")
 
-    # 2. Option 1: Free Pollinations.ai fallback (no API key required)
+    # 2. Automatic backup: Free Pollinations.ai (no API key required)
     try:
         encoded = quote(variant["prompt"])
         url = f"https://image.pollinations.ai/prompt/{encoded}?width=432&height=768"
@@ -281,32 +274,100 @@ def draw_shadow_text(draw, xy, text, font, fill, anchor="ma", align="center", sp
     draw.multiline_text((x, y), text, fill=fill, font=font, spacing=spacing, anchor=anchor, align=align)
 
 
-def draw_arrow_only(draw: ImageDraw.ImageDraw, style: str, color: tuple[int, int, int, int]):
-    """Draws a clean downward-left arrow with NO words. Bottom-left corner (y>1480, x<500) stays completely clear."""
-    if style == "solid_sleek":
-        start, end = (340, 1210), (205, 1410)
-        draw.line([start, end], fill=color, width=14)
-        ex, ey = end
-        draw.polygon([(ex, ey), (ex + 48, ey - 10), (ex + 10, ey - 50)], fill=color)
+def draw_arrow_only(img: Image.Image, style: str, color: tuple[int, int, int, int]) -> Image.Image:
+    """Draws a crisp, anti-aliased, softly glowing downward-left arrow with NO words."""
+    scale = 4  # 4x supersampling for silky-smooth edges
+    w, h = 520 * scale, 520 * scale
+    offset_x, offset_y = 60, 1080
 
-    elif style == "double_chevron":
-        for dy in (0, 56):
-            cx, cy = 260, 1295 + dy
-            draw.line([(cx - 44, cy - 28), (cx, cy + 18), (cx + 44, cy - 28)], fill=color, width=13)
+    def render_shape(layer_color, extra_width=0):
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
 
-    elif style == "outlined_bold":
-        start, end = (330, 1205), (200, 1400)
-        draw.line([start, end], fill=(255, 255, 255, 230), width=20)
-        draw.line([start, end], fill=color, width=11)
-        ex, ey = end
-        draw.polygon([(ex - 4, ey + 6), (ex + 52, ey - 6), (ex + 12, ey - 52)], fill=(255, 255, 255, 230))
-        draw.polygon([(ex, ey), (ex + 44, ey - 10), (ex + 10, ey - 44)], fill=color)
+        if style == "solid_sleek":
+            p0, p1, p2 = (340, 80), (260, 210), (135, 340)
+            pts = []
+            for i in range(41):
+                t = i / 40.0
+                x = (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t ** 2 * p2[0]
+                y = (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t ** 2 * p2[1]
+                pts.append((x * scale, y * scale))
+            lw = (18 + extra_width) * scale
+            d.line(pts, fill=layer_color, width=lw, joint="curve")
+            r = lw // 2
+            sx, sy = pts[0]
+            d.ellipse([sx - r, sy - r, sx + r, sy + r], fill=layer_color)
+            ex, ey = pts[-1]
+            d.polygon([
+                (ex - 16 * scale, ey + 16 * scale),
+                (ex + 54 * scale, ey + 2 * scale),
+                (ex + 18 * scale, ey - 10 * scale),
+                (ex + 2 * scale, ey - 54 * scale),
+            ], fill=layer_color)
 
-    else:  # curved_minimal
-        pts = [(370, 1185), (330, 1265), (275, 1340), (210, 1410)]
-        draw.line(pts, fill=color, width=12, joint="curve")
-        ex, ey = pts[-1]
-        draw.polygon([(ex, ey), (ex + 48, ey - 12), (ex + 8, ey - 48)], fill=color)
+        elif style == "double_chevron":
+            lw = (18 + extra_width) * scale
+            for i, dy in enumerate((0, 72)):
+                alpha_scale = 0.55 if i == 0 else 1.0
+                c = (layer_color[0], layer_color[1], layer_color[2], int(layer_color[3] * alpha_scale))
+                cx, cy = 225 * scale, (215 + dy) * scale
+                pts = [
+                    (cx - 64 * scale, cy - 38 * scale),
+                    (cx, cy + 28 * scale),
+                    (cx + 64 * scale, cy - 38 * scale),
+                ]
+                d.line(pts, fill=c, width=lw, joint="curve")
+                r = lw // 2
+                for px, py in pts:
+                    d.ellipse([px - r, py - r, px + r, py + r], fill=c)
+
+        elif style == "outlined_bold":
+            p0, p1 = (325, 100), (140, 330)
+            lw = (20 + extra_width) * scale
+            d.line([(p0[0] * scale, p0[1] * scale), (p1[0] * scale, p1[1] * scale)], fill=layer_color, width=lw)
+            ex, ey = p1[0] * scale, p1[1] * scale
+            d.polygon([
+                (ex - 14 * scale, ey + 18 * scale),
+                (ex + 58 * scale, ey + 4 * scale),
+                (ex + 14 * scale, ey - 58 * scale),
+            ], fill=layer_color)
+
+        else:  # curved_minimal
+            p0, p1, p2 = (365, 90), (305, 240), (140, 335)
+            pts = []
+            for i in range(41):
+                t = i / 40.0
+                x = (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * p1[0] + t ** 2 * p2[0]
+                y = (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * p1[1] + t ** 2 * p2[1]
+                pts.append((x * scale, y * scale))
+            lw = (16 + extra_width) * scale
+            d.line(pts, fill=layer_color, width=lw, joint="curve")
+            ex, ey = pts[-1]
+            d.polygon([
+                (ex - 16 * scale, ey + 12 * scale),
+                (ex + 58 * scale, ey + 12 * scale),
+                (ex + 16 * scale, ey - 10 * scale),
+                (ex + 8 * scale, ey - 56 * scale),
+            ], fill=layer_color)
+
+        return layer
+
+    glow = render_shape((color[0], color[1], color[2], 120), extra_width=10)
+    glow = glow.filter(ImageFilter.GaussianBlur(radius=18 * scale))
+    glow = glow.resize((520, 520), Image.Resampling.LANCZOS)
+
+    core_color = (
+        min(255, color[0] + 35),
+        min(255, color[1] + 35),
+        min(255, color[2] + 35),
+        255,
+    )
+    core = render_shape(core_color, extra_width=0)
+    core = core.resize((520, 520), Image.Resampling.LANCZOS)
+
+    img.alpha_composite(glow, dest=(offset_x, offset_y))
+    img.alpha_composite(core, dest=(offset_x, offset_y))
+    return img
 
 
 def build_segment_image(
@@ -331,19 +392,10 @@ def build_segment_image(
     draw.rectangle([0, 0, progress_w, 10], fill=accent_rgb + (255,))
 
     if seg_idx == 0:
-        # Catchy kicker pill badge
-        badge_text = copy["badge"]
-        bb = draw.textbbox((0, 0), badge_text, font=fonts["badge"])
-        bw, bh = bb[2] - bb[0], bb[3] - bb[1]
-        pill_x1 = (WIDTH - bw) // 2 - 36
-        pill_x2 = (WIDTH + bw) // 2 + 36
-        draw.rounded_rectangle([pill_x1, 310, pill_x2, 310 + bh + 28], radius=30, fill=accent_rgb + (235,))
-        draw.text((WIDTH // 2, 324), badge_text, fill=base_rgb, font=fonts["badge"], anchor="ma")
-
-        # Bold shadowed hook headline
+        # Clean, bold shadowed hook headline (no top pill badge)
         hook_wrapped = "\n".join(textwrap.wrap(copy["hook"], width=12))
-        draw_shadow_text(draw, (WIDTH // 2, 430), hook_wrapped, fonts["hook"], (255, 255, 255))
-        hb = draw.multiline_textbbox((WIDTH // 2, 430), hook_wrapped, font=fonts["hook"], spacing=14, anchor="ma", align="center")
+        draw_shadow_text(draw, (WIDTH // 2, 390), hook_wrapped, fonts["hook"], (255, 255, 255))
+        hb = draw.multiline_textbbox((WIDTH // 2, 390), hook_wrapped, font=fonts["hook"], spacing=14, anchor="ma", align="center")
         draw.rounded_rectangle([WIDTH // 2 - 100, hb[3] + 38, WIDTH // 2 + 100, hb[3] + 48], radius=5, fill=accent_rgb + (255,))
         draw_shadow_text(draw, (WIDTH // 2, hb[3] + 95), copy["hook_sub"], fonts["sub"], accent2_rgb)
 
@@ -358,8 +410,8 @@ def build_segment_image(
         draw_shadow_text(draw, (WIDTH // 2 + 10, 860), body_wrapped, fonts["card_body"], (255, 255, 255))
 
     else:
-        # Segment 4: Clean arrow ONLY pointing toward bottom-left corner (NO CTA words, NO fake button)
-        draw_arrow_only(draw, arrow_style, accent_rgb + (255,))
+        # Segment 4: Crisp glowing arrow ONLY pointing toward bottom-left corner
+        img = draw_arrow_only(img, arrow_style, accent_rgb + (255,))
 
     out_path = OUT_DIR / f"seg_{seg_idx:02d}.png"
     img.convert("RGB").save(out_path, format="PNG")
