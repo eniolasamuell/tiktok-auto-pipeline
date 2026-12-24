@@ -1,0 +1,30 @@
+name: Evening LIVE Promo Drafts (39s)
+
+on:
+  schedule:
+    - cron: '30 20 * * *'  # 9:30 PM WAT
+    - cron: '0 21 * * *'   # 10:00 PM WAT
+    - cron: '30 21 * * *'  # 10:30 PM WAT
+    - cron: '0 22 * * *'   # 11:00 PM WAT
+    - cron: '30 22 * * *'  # 11:30 PM WAT
+  workflow_dispatch:
+
+jobs:
+  build_and_draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install google-genai pillow requests
+      - name: Run 39s LIVE Promo Draft
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          POST_WEBHOOK_URL: ${{ secrets.POST_WEBHOOK_URL }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          POST_MODE: draft
+        run: python live_promo_drafts.py
