@@ -253,12 +253,15 @@ def generate_desk_background(variant: dict, out_path: Path, rng: random.Random) 
     # 2. Automatic backup: Free Pollinations.ai (no API key required)
     try:
         encoded = quote(variant["prompt"])
-        url = f"https://image.pollinations.ai/prompt/{encoded}?width=432&height=768"
+        url = f"https://image.pollinations.ai/prompt/{encoded}?width=432&height=768&nologo=true"
         r = requests.get(url, timeout=90)
         r.raise_for_status()
         out_path.write_bytes(r.content)
         print(f"Generated Pollinations.ai desk photo: {variant['name']}")
-        return Image.open(out_path).convert("RGBA").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+        img = Image.open(out_path).convert("RGBA")
+        # Crop bottom 10% to guarantee any Pollinations watermark/logo is completely removed
+        img = img.crop((0, 0, img.width, int(img.height * 0.90)))
+        return img.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
     except Exception as e:
         print(f"[WARNING] Pollinations.ai failed ({type(e).__name__}: {e}). Using studio gradient fallback.")
 
