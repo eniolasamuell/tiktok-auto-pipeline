@@ -9,11 +9,12 @@ import textwrap
 import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 import requests
 from google import genai
 from google.genai import types
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 # ---------- CONFIG ----------
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
@@ -23,6 +24,7 @@ POST_WEBHOOK_URL = os.environ["POST_WEBHOOK_URL"]
 OUT_DIR = Path("output")
 OUT_DIR.mkdir(exist_ok=True)
 SOUNDS_DIR = Path("assets/sounds")
+HISTORY_FILE = Path("post_history.json")
 
 SLIDE_COUNT = 7
 TITLE_SLIDE_DURATION = 3  # Slide 1 (Title): 3 seconds
@@ -42,6 +44,49 @@ NOW_WAT = datetime.now(WAT)
 IS_MONDAY = (NOW_WAT.weekday() == 0)
 
 client = genai.Client(api_key=GEMINI_API_KEY)
+
+# ---------- LARGE SHUFFLED POOLS (PREVENTS AI FROM REPEATING THE SAME 3) ----------
+GLOBAL_MUSIC_ARTISTS = [
+    "Drake", "Taylor Swift", "The Weeknd", "Kendrick Lamar", "Rihanna",
+    "Beyonce", "SZA", "Travis Scott", "Billie Eilish", "Bruno Mars",
+    "Dua Lipa", "Bad Bunny", "J. Cole", "Frank Ocean", "Ariana Grande",
+    "Post Malone", "Tyler, The Creator", "Doja Cat", "Justin Bieber", "Ed Sheeran",
+    "Coldplay", "Sabrina Carpenter", "Chappell Roan", "Olivia Rodrigo", "Future",
+    "Metro Boomin", "21 Savage", "Playboi Carti", "Don Toliver", "Daniel Caesar",
+    "Summer Walker", "H.E.R.", "Khalid", "Anderson .Paak", "Pharrell Williams",
+    "Calvin Harris", "Fred again..", "Disclosure", "Kaytranada", "Tame Impala",
+    "The Kid LAROI", "Central Cee", "Dave", "Stormzy", "Skepta",
+    "J Hus", "Little Simz", "PinkPantheress", "Raye", "Sade",
+    "Alicia Keys", "Usher", "Chris Brown", "Ne-Yo", "Eminem",
+    "Nas", "Jay-Z", "A$AP Rocky", "Kid Cudi", "Childish Gambino",
+]
+
+AFROBEATS_ARTISTS = [
+    "Burna Boy", "Wizkid", "Davido", "Rema", "Tems",
+    "Asake", "Ayra Starr", "Omah Lay", "Fireboy DML", "Olamide",
+    "Kizz Daniel", "Adekunle Gold", "Simi", "Tiwa Savage", "Yemi Alade",
+    "Ckay", "BNXN", "Victony", "Ruger", "Lojay",
+    "Pheelz", "Young Jonn", "Seyi Vibez", "Shallipopi", "Odumodublvck",
+    "Joeboy", "Mayorkun", "Zlatan", "Naira Marley", "Flavour",
+    "Phyno", "Tekno", "Patoranking", "Mr Eazi", "Maleek Berry",
+    "Sarz", "Wande Coal", "D'banj", "2Baba", "P-Square",
+    "Black Sherif", "Stonebwoy", "Sarkodie", "King Promise", "Gyakie",
+    "Amaarae", "Sauti Sol", "Diamond Platnumz", "Tyla", "Uncle Waffles",
+    "Makhadzi", "Kabza De Small", "DJ Maphorisa", "Focalistic", "Fally Ipupa",
+]
+
+FOOTBALL_PLAYERS = [
+    "Kylian Mbappe", "Erling Haaland", "Vinicius Junior", "Jude Bellingham", "Lamine Yamal",
+    "Mohamed Salah", "Harry Kane", "Bukayo Saka", "Cole Palmer", "Phil Foden",
+    "Kevin De Bruyne", "Rodri", "Pedri", "Gavi", "Robert Lewandowski",
+    "Lautaro Martinez", "Victor Osimhen", "Ademola Lookman", "Khvicha Kvaratskhelia", "Rafael Leao",
+    "Ousmane Dembele", "Bradley Barcola", "Florian Wirtz", "Jamal Musiala", "Alphonso Davies",
+    "Trent Alexander-Arnold", "Virgil van Dijk", "William Saliba", "Ruben Dias", "Achraf Hakimi",
+    "Thibaut Courtois", "Alisson Becker", "Mike Maignan", "Declan Rice", "Bruno Fernandes",
+    "Martin Odegaard", "Son Heung-min", "Alexander Isak", "Julian Alvarez", "Antoine Griezmann",
+    "Federico Valverde", "Aurelien Tchouameni", "Eduardo Camavinga", "Nicolo Barella", "Alessandro Bastoni",
+    "Theo Hernandez", "Christian Pulisic", "Nico Williams", "Dani Olmo", "Joshua Kimmich",
+]
 
 # Strict 50% European Football / 30% Global Music / 20% Afrobeats (Mon uses weekend results)
 CATEGORY_WEIGHTS = [
@@ -223,47 +268,100 @@ THEMES = [
 
 # 100 distinct luxury surface textures (10 families x 10 variations)
 TEXTURES = [
-    # 1. Metal & Brushed
     "brushed_metal_fine", "brushed_metal_wide", "brushed_vertical_steel", "satin_aluminum",
     "gunmetal_streaks", "anodized_slate", "titanium_hairline", "chrome_ribbon",
     "etched_iron", "forged_alloy",
-    # 2. Carbon & Weave
     "carbon_fiber_tight", "carbon_fiber_wide", "twill_diagonal", "crosshatch_fine",
     "crosshatch_bold", "woven_kevlar", "mesh_grid_micro", "herringbone_dark",
     "basketweave_subtle", "linen_cross",
-    # 3. Stone & Marble
     "dark_marble_fine", "obsidian_vein", "granite_speckle", "basalt_pore",
     "slate_grain", "travertine_line", "quartz_dust", "soapstone_matte",
     "volcanic_ash", "terrazzo_micro",
-    # 4. Architectural Grids
     "geometric_grid_60", "geometric_grid_90", "blueprint_grid", "isometric_lines",
     "panel_seams", "vertical_fluted", "horizontal_louvers", "double_grid",
     "window_pane_dark", "architect_tick_grid",
-    # 5. Waves & Acoustic
     "acoustic_wave_soft", "vinyl_grooves_tight", "vinyl_grooves_wide", "ripple_concentric",
     "sonar_rings", "equalizer_ghost", "sound_bars_fade", "contour_lines",
     "freq_scanlines", "ribbon_wave_diagonal",
-    # 6. Dots & Halftone
     "dot_matrix_micro", "dot_matrix_bold", "halftone_fade", "perforated_speaker",
     "starfield_sparse", "constellation_dots", "hex_dots", "staggered_pinholes",
     "braille_ambient", "radial_dots",
-    # 7. Geometric & Lines
     "diagonal_sheen_left", "diagonal_sheen_right", "chevron_subtle", "diamond_lattice",
     "parallel_rays", "perspective_floor", "triangle_mesh_hint", "angular_shards",
     "minimal_stripes", "offset_dashes",
-    # 8. Grain & Matte
     "matte_grain_soft", "matte_grain_coarse", "film_noise_35mm", "velvet_matte",
     "charcoal_paper", "suede_micro", "frosted_noise", "stippled_ink",
     "powder_coat", "dust_veil",
-    # 9. Glass & Light
     "radial_spotlight", "dual_corner_glow", "top_beam_sheen", "bottom_horizon_glow",
     "frosted_glass_bars", "prism_streak_cool", "vignette_studio", "soft_bokeh_dark",
     "smoked_mirror", "lens_ring_ghost",
-    # 10. Editorial & Fabric
     "silk_fold_shadow", "pleated_dark", "leather_grain_hint", "canvas_weave",
     "embossed_border_echo", "pinstripe_suit", "corduroy_ribs", "moire_subtle",
     "micro_circuit", "horizon_banded",
 ]
+
+
+# ---------- HISTORY HELPERS (PREVENTS REPEATED ARTISTS, TRIVIA, AND VS) ----------
+def load_history() -> dict:
+    if HISTORY_FILE.exists():
+        try:
+            data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
+            return {
+                "artists": data.get("artists", []),
+                "trivia_artists": data.get("trivia_artists", []),
+                "vs_pairs": data.get("vs_pairs", []),
+            }
+        except Exception:
+            pass
+    return {"artists": [], "trivia_artists": [], "vs_pairs": []}
+
+
+def save_history(history: dict):
+    # Keep rolling windows so pools stay fresh forever
+    history["artists"] = history.get("artists", [])[-40:]
+    history["trivia_artists"] = history.get("trivia_artists", [])[-30:]
+    history["vs_pairs"] = history.get("vs_pairs", [])[-50:]
+    HISTORY_FILE.write_text(json.dumps(history, indent=2), encoding="utf-8")
+
+
+def pick_fresh_items(pool: list[str], count: int, used: list[str]) -> list[str]:
+    used_set = {u.lower() for u in used}
+    available = [item for item in pool if item.lower() not in used_set]
+    if len(available) < count:
+        available = pool.copy()
+    return random.sample(available, count)
+
+
+def pick_fresh_vs_pairs(pool: list[str], count: int, used_pairs: list[str]) -> list[tuple[str, str]]:
+    used_set = set(used_pairs)
+    all_players = pool.copy()
+    random.shuffle(all_players)
+    chosen_pairs = []
+    chosen_names = set()
+
+    # Build fresh order-independent pairs without reusing players in the same video
+    attempts = 0
+    while len(chosen_pairs) < count and attempts < 500:
+        attempts += 1
+        a, b = random.sample(all_players, 2)
+        if a in chosen_names or b in chosen_names:
+            continue
+        pair_key = "||".join(sorted([a.lower(), b.lower()]))
+        if pair_key in used_set:
+            continue
+        chosen_pairs.append((a, b))
+        chosen_names.add(a)
+        chosen_names.add(b)
+        used_set.add(pair_key)
+
+    # Fallback if history is nearly exhausted
+    while len(chosen_pairs) < count:
+        a, b = random.sample(all_players, 2)
+        if a not in chosen_names and b not in chosen_names:
+            chosen_pairs.append((a, b))
+            chosen_names.add(a)
+            chosen_names.add(b)
+    return chosen_pairs
 
 
 def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
@@ -272,11 +370,7 @@ def hex_to_rgb(hex_color: str) -> tuple[int, int, int]:
 
 
 def pick_category() -> tuple[str, bool, bool, str | None]:
-    """Returns (category, is_weekend_results, is_this_or_that, music_mode).
-    - Mondays: strictly European Football Weekend Match Results.
-    - Tue-Sun: 50% Football (of which 25% is 'This or That'), 30% Global Music, 20% Afrobeats.
-    - Music modes: artists_to_listen or music_trivia (NO milestone content).
-    """
+    """Returns (category, is_weekend_results, is_this_or_that, music_mode)."""
     if IS_MONDAY:
         return "european_football", True, False, None
     categories = [c[0] for c in CATEGORY_WEIGHTS]
@@ -297,7 +391,7 @@ def _call_openai_compat(url: str, api_key: str, model: str, prompt: str) -> str:
         json={
             "model": model,
             "messages": [{"role": "user", "content": prompt}],
-            "temperature": 0.3,
+            "temperature": 0.4,
         },
         timeout=60,
     )
@@ -319,12 +413,17 @@ def strip_engagement_sentences(text: str) -> str:
 
 def generate_verified_plan(
     category: str,
+    history: dict,
     is_weekend_results: bool = False,
     is_this_or_that: bool = False,
     music_mode: str | None = None,
-) -> dict:
+) -> tuple[dict, dict]:
     cfg = CATEGORY_CONFIG[category]
     today_str = NOW_WAT.strftime("%A, %B %d, %Y at %I:%M %p WAT")
+
+    picked_artists: list[str] = []
+    picked_vs: list[tuple[str, str]] = []
+    picked_trivia: list[str] = []
 
     if is_weekend_results:
         special_instruction = (
@@ -336,44 +435,57 @@ def generate_verified_plan(
             "and value='2 - 1'."
         )
     elif is_this_or_that:
+        picked_vs = pick_fresh_vs_pairs(FOOTBALL_PLAYERS, 5, history["vs_pairs"])
+        matchup_lines = "\n".join(
+            [f"- Slide {i + 2}: {a} VS {b}" for i, (a, b) in enumerate(picked_vs)]
+        )
         special_instruction = (
             "SPECIAL FOOTBALL 'THIS OR THAT' EDITION — FOOTBALLER VS FOOTBALLER ONLY:\n"
-            "- EVERY single matchup on slides 2 to 6 MUST compare one real FOOTBALLER vs another real FOOTBALLER "
-            "(NEVER club vs club, stadium vs stadium, trophy vs trophy, or era vs era).\n"
+            "- Use THESE EXACT 5 FRESH MATCHUPS (do NOT repeat or substitute other players):\n"
+            f"{matchup_lines}\n"
             "- Slide 1 (TITLE SLIDE) MUST have headline='THIS OR THAT' and a short engaging subtitle introducing "
             "the footballer matchups.\n"
-            "- SPELLING CHECK: Double-check every single footballer's full name / surname spelling so there are "
-            "ZERO typos or misspelled names anywhere.\n"
+            "- SPELLING CHECK: Double-check every single footballer's full name spelling.\n"
             "- Keep both players respected and strictly factual—never insult or disparage either player.\n"
             "- For each content slide (slides 2-6), put the two opposing footballers as the first two items in `bars`: "
-            "item 0 = Player A (label = exact spelled footballer name, e.g., 'KYLIAN MBAPPE'; value = short verified stat like '300+ GOALS'), "
-            "item 1 = Player B (label = exact spelled footballer name, e.g., 'ERLING HAALAND'; value = short verified stat like '250+ GOALS')."
+            "item 0 = Player A (label = exact spelled footballer name; value = short verified stat), "
+            "item 1 = Player B (label = exact spelled footballer name; value = short verified stat)."
         )
     elif music_mode == "artists_to_listen":
+        pool = AFROBEATS_ARTISTS if category == "afrobeats" else GLOBAL_MUSIC_ARTISTS
+        picked_artists = pick_fresh_items(pool, 5, history["artists"])
+        artist_lines = "\n".join([f"- Slide {i + 2}: {artist}" for i, artist in enumerate(picked_artists)])
         special_instruction = (
             "MUSIC EDITION — TOP ARTIST AND SOME OF THEIR TOP SONGS (NO MILESTONES, NO STYLE/TRACK DESCRIPTIONS, NO TAGLINES):\n"
             "- Slide 1 (TITLE SLIDE): Headline introducing top artists and some of their top songs (e.g., 'TOP ARTISTS & SONGS').\n"
-            "- Slides 2 to 6: Spotlight 5 distinct, real top artists from this category (one artist per slide).\n"
+            "- Slides 2 to 6: You MUST feature THESE EXACT 5 DIFFERENT ARTISTS (one per slide, DO NOT swap them out):\n"
+            f"{artist_lines}\n"
             "- On each content slide (slides 2 to 6), `headline` MUST be the exact spelled artist stage name.\n"
-            "- Set `subtext` to an EMPTY STRING '' on slides 2 to 6. Do NOT include any tagline, style, genre, "
-            "or track description (no 'Notable songs to explore', no descriptions).\n"
+            "- Set `subtext` to an EMPTY STRING '' on slides 2 to 6. Do NOT include any tagline, style, genre, or track description.\n"
             "- In `bars`, list EXACTLY 5 real, verified top songs by that EXACT artist (UNORDERED — do NOT include numbers "
             "like '1.', '#1', rankings, years, or chart positions; set label = exact song title, value = '').\n"
-            "- STRICT ATTRIBUTION & VERIFICATION: Verify EVERY artist stage name and confirm ALL 5 songs actually belong to "
-            "that specific artist (NOT another artist, NOT a cover, NOT a rumor) using popular, reputable music sources with integrity. "
-            "Never invent, guess, swap, or misspell any song title."
+            "- STRICT ATTRIBUTION & VERIFICATION: Verify ALL 5 songs actually belong to that specific artist."
         )
     elif music_mode == "music_trivia":
+        pool = AFROBEATS_ARTISTS if category == "afrobeats" else GLOBAL_MUSIC_ARTISTS
+        picked_trivia = pick_fresh_items(pool, 3, history["trivia_artists"])
+        a1, a2, a3 = picked_trivia[0], picked_trivia[1], picked_trivia[2]
+        l1 = a1[0].upper()
+        l2 = a2[0].upper()
+        l3 = a3[0].upper()
         special_instruction = (
-            "MUSIC TRIVIA EDITION — ARTIST STAGE NAME LETTER CHALLENGE (NO MILESTONES):\n"
+            "MUSIC TRIVIA EDITION — ARTIST STAGE NAME LETTER CHALLENGE (FRESH ARTISTS, NO REPEATS):\n"
             "- Slide 1 (TITLE SLIDE): headline='MUSIC TRIVIA' and subtext='Name an artist starting with the letter shown.'.\n"
-            "- Slides 2 and 3 (Round 1): Slide 2 MUST be the QUESTION slide asking to name an artist whose stage name "
-            "starts with a specific letter (e.g., headline='STARTS WITH B', hero_stat='B', subtext='Name an artist whose stage name starts with B.'). "
-            "Slide 3 MUST immediately reveal the ANSWER (e.g., headline='ANSWER: BURNA BOY', hero_stat='BURNA BOY', subtext='One short verified fact about the artist.').\n"
-            "- Slides 4 and 5 (Round 2): Slide 4 MUST be the QUESTION slide for a DIFFERENT letter (e.g., 'S'). "
-            "Slide 5 MUST immediately reveal the ANSWER on the next slide.\n"
-            "- Slide 6 (Bonus Round / Wrap before closing): Give one final bonus letter prompt or quick recap (e.g., headline='BONUS: LETTER T', hero_stat='T', subtext='Name an artist starting with T.').\n"
-            "- Every answer MUST be a real, widely known artist whose stage name starts with that exact letter and is spelled 100% accurately."
+            f"- Slide 2 (Round 1 Question): Ask to name an artist whose stage name starts with '{l1}'. "
+            f"headline='STARTS WITH {l1}', hero_stat='{l1}', subtext='Name an artist whose stage name starts with {l1}.'\n"
+            f"- Slide 3 (Round 1 Answer): MUST reveal '{a1}'. "
+            f"headline='ANSWER: {a1.upper()}', hero_stat='{a1.upper()}', subtext='One short verified fact about {a1}.'\n"
+            f"- Slide 4 (Round 2 Question): Ask to name an artist whose stage name starts with '{l2}'. "
+            f"headline='STARTS WITH {l2}', hero_stat='{l2}', subtext='Name an artist whose stage name starts with {l2}.'\n"
+            f"- Slide 5 (Round 2 Answer): MUST reveal '{a2}'. "
+            f"headline='ANSWER: {a2.upper()}', hero_stat='{a2.upper()}', subtext='One short verified fact about {a2}.'\n"
+            f"- Slide 6 (Bonus Round): headline='BONUS: LETTER {l3}', hero_stat='{l3}', subtext='Name an artist whose stage name starts with {l3}.'\n"
+            "- Every answer MUST be spelled 100% accurately."
         )
     else:
         special_instruction = (
@@ -390,10 +502,9 @@ Niche focus: {cfg["niche"]}
 {special_instruction}
 
 RESEARCH, REPUTABLE SOURCES & ACCURACY STANDARD:
-- Use information from POPULAR, REPUTABLE, authoritative sources with integrity ONLY (official leagues, major music charts, established publications).
+- Use information from POPULAR, REPUTABLE, authoritative sources with integrity ONLY.
 - Every single stat, name, score, date, song title, and claim MUST be 100% factual and verified.
 - Verify every proper name and spelling twice before outputting.
-- Write clearly, naturally, and concisely so any viewer understands the point immediately on a 5-second slide.
 - Do NOT guess, exaggerate, or invent any statistic, song, or quote.
 
 SLIDE STRUCTURE (EXACTLY 7 SLIDES):
@@ -408,12 +519,7 @@ STRICT CAPTION RULES:
 
 STRICT CONTENT, TONE & SAFETY RULES:
 - Family-friendly and suitable for ALL age groups.
-- FACTS ONLY: Every statement must be objective, verifiable, and accurate.
-- NEUTRALITY: Stay 100% neutral. Never favor one single club, league, player, or artist. Rotate subjects broadly across the video.
-- NO BAD NEWS OR CRITICISM: Never bad-mouth, criticize, mock, or compare players, clubs, or artists negatively. Avoid injuries, losses, bans, tragedies, deaths, scandals, arrests, lawsuits, feuds, controversies, or negative gossip.
-- NO SOURCE ATTRIBUTION ON SLIDES: Do NOT include data source names (e.g., no "Data:", "Source:", "Opta", "Spotify", "Kworb", etc.) anywhere in headlines, subtext, or labels.
-- NO HASHTAGS: In `keywords`, return 6 plain search keywords/phrases WITHOUT any `#` symbol.
-- NO political content, NO banter, NO explicit content, NO copyrighted lyrics, NO trademarked logos.
+- FACTS ONLY, NEUTRAL, NO bad news, NO source attribution on slides, NO hashtags.
 - NO people's faces or realistic human figures in any image_prompt.
 - NO yellow, orange, or pink colors in any image_prompt.
 - Exactly {SLIDE_COUNT} slides.
@@ -421,8 +527,8 @@ STRICT CONTENT, TONE & SAFETY RULES:
   - headline: 2 to 5 bold words
   - subtext: 7 to 12 words forming one clear, complete, accurate sentence with proper punctuation (except slide 7: "Follow for more." and artists_to_listen slides 2-6: "").
   - hero_stat: A short key number, letter, or highlight (e.g., "B", "15 GOALS", "2026", "#1").
-  - bars: List of 3 to 5 short label/value/percent items for chart/list/scoreboard/timeline/VS/songs slides (label max 24 chars, value max 12 chars, percent 30-100).
-  - image_prompt: Unique luxury dark textured background matching the slide fact.
+  - bars: List of 3 to 5 short label/value/percent items (label max 24 chars, value max 12 chars, percent 30-100).
+  - image_prompt: Unique lively luxury dark textured background matching the slide fact.
 
 Return ONLY valid JSON matching this exact schema (no markdown fences, no extra text):
 {{
@@ -449,14 +555,14 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
     raw = None
     last_err = None
 
-    # 1. Try Gemini first (short retries for 503 spikes)
+    # 1. Try Gemini first
     for model_name in ("gemini-3.5-flash-lite", "gemini-3.5-flash"):
         for attempt, delay in enumerate((5, 10), start=1):
             try:
                 resp = client.models.generate_content(
                     model=model_name,
                     contents=prompt,
-                    config=types.GenerateContentConfig(temperature=0.3),
+                    config=types.GenerateContentConfig(temperature=0.4),
                 )
                 raw = resp.text.strip()
                 print(f"Succeeded via Gemini ({model_name})")
@@ -505,11 +611,32 @@ Return ONLY valid JSON matching this exact schema (no markdown fences, no extra 
     elif music_mode == "artists_to_listen":
         for s_i in range(1, SLIDE_COUNT - 1):
             plan["slides"][s_i]["subtext"] = ""
-    return plan
+
+    # Update rolling history so next runs never repeat
+    if picked_artists:
+        history["artists"].extend(picked_artists)
+    if picked_trivia:
+        history["trivia_artists"].extend(picked_trivia)
+    if picked_vs:
+        history["vs_pairs"].extend(["||".join(sorted([a.lower(), b.lower()])) for a, b in picked_vs])
+
+    return plan, history
+
+
+def apply_gradient_scrim(bg: Image.Image, base_rgb: tuple[int, int, int], max_alpha: int = 148) -> Image.Image:
+    """Darker behind text, lighter at edges so the background stays lively and visible (matches live_promo_drafts)."""
+    scrim = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(scrim)
+    br, bg_c, bb = base_rgb
+    for y in range(HEIGHT):
+        t = y / HEIGHT
+        alpha = int(max_alpha * (0.35 + 0.55 * (1.0 - abs(t - 0.42) * 1.4)))
+        alpha = max(30, min(max_alpha, alpha))
+        draw.line([(0, y), (WIDTH, y)], fill=(br, bg_c, bb, alpha))
+    return Image.alpha_composite(bg, scrim)
 
 
 def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str, accent_rgb: tuple[int, int, int]) -> Image.Image:
-    """Renders any of the 100 distinct texture styles deterministically with zero external assets."""
     digest = int(hashlib.md5(f"{texture_style}_{seed}".encode()).hexdigest()[:8], 16)
     rng = random.Random(digest)
     overlay = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
@@ -519,7 +646,7 @@ def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str, accent
     step = 24 + (digest % 70)
     alpha_base = 5 + (digest % 11)
 
-    if family == 0:  # Metal & Brushed
+    if family == 0:
         horiz = (digest % 2 == 0)
         if horiz:
             for y in range(0, HEIGHT, 6 + (digest % 14)):
@@ -527,15 +654,13 @@ def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str, accent
         else:
             for x in range(0, WIDTH, 6 + (digest % 16)):
                 od.line([(x, 0), (x, HEIGHT)], fill=(255, 255, 255, rng.randint(2, alpha_base)), width=1 + (digest % 3))
-
-    elif family == 1:  # Carbon & Weave
+    elif family == 1:
         w_line = 2 + (digest % 10)
         for off in range(-HEIGHT, WIDTH, step):
             od.line([(off, 0), (off + HEIGHT // 2, HEIGHT)], fill=(255, 255, 255, alpha_base), width=w_line)
             if digest % 2 == 0:
                 od.line([(off, HEIGHT), (off + HEIGHT // 2, 0)], fill=(255, 255, 255, max(3, alpha_base - 3)), width=w_line)
-
-    elif family == 2:  # Stone & Marble
+    elif family == 2:
         gw, gh = 220, 390
         grain = Image.new("RGBA", (gw, gh), (0, 0, 0, 0))
         px = grain.load()
@@ -548,34 +673,29 @@ def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str, accent
         for _ in range(3 + (digest % 4)):
             pts = [(rng.randint(0, WIDTH), y) for y in range(0, HEIGHT + 1, 240)]
             od.line(pts, fill=accent_rgb + (18,), width=2)
-
-    elif family == 3:  # Architectural Grids
+    elif family == 3:
         for x in range(0, WIDTH, step):
             od.line([(x, 0), (x, HEIGHT)], fill=(255, 255, 255, alpha_base), width=1)
         if digest % 3 != 0:
             for y in range(0, HEIGHT, step):
                 od.line([(0, y), (WIDTH, y)], fill=(255, 255, 255, alpha_base), width=1)
-
-    elif family == 4:  # Waves & Acoustic
+    elif family == 4:
         cx, cy = WIDTH // 2, HEIGHT // 2 + (digest % 300 - 150)
         for rad in range(80, 980, step):
             od.ellipse([cx - rad, cy - rad, cx + rad, cy + rad], outline=accent_rgb + (12 + (digest % 16),), width=2)
-
-    elif family == 5:  # Dots & Halftone
+    elif family == 5:
         r_dot = 2 + (digest % 4)
         for y in range(20, HEIGHT, step):
             for x in range(20, WIDTH, step):
                 ox = x + (step // 2 if (y // step) % 2 else 0)
                 od.ellipse([ox - r_dot, y - r_dot, ox + r_dot, y + r_dot], fill=(255, 255, 255, alpha_base + 4))
-
-    elif family == 6:  # Geometric & Lines
+    elif family == 6:
         for off in range(-HEIGHT, WIDTH + HEIGHT, step):
             if digest % 2 == 0:
                 od.line([(off, 0), (off - HEIGHT // 2, HEIGHT)], fill=accent_rgb + (10 + (digest % 12),), width=2)
             else:
                 od.line([(0, off), (WIDTH, off - 220)], fill=(255, 255, 255, alpha_base), width=2)
-
-    elif family == 7:  # Grain & Matte
+    elif family == 7:
         gw, gh = 270, 480
         grain = Image.new("RGBA", (gw, gh), (0, 0, 0, 0))
         px = grain.load()
@@ -586,15 +706,13 @@ def apply_luxury_texture(img: Image.Image, seed: int, texture_style: str, accent
                 a = rng.randint(6, 18)
                 px[x, y] = (v, v, v, a)
         img = Image.alpha_composite(img, grain.resize((WIDTH, HEIGHT), Image.Resampling.BILINEAR))
-
-    elif family == 8:  # Glass & Light
+    elif family == 8:
         gx = rng.randint(180, WIDTH - 180)
         gy = rng.randint(320, HEIGHT - 320)
         for rad in range(460, 60, -35):
             a = int(16 * (1 - rad / 460))
             od.ellipse([gx - rad, gy - rad, gx + rad, gy + rad], fill=accent_rgb + (a,))
-
-    else:  # Editorial & Fabric
+    else:
         for x in range(0, WIDTH, 14 + (digest % 30)):
             od.line([(x, 0), (x, HEIGHT)], fill=(255, 255, 255, rng.randint(3, 10)), width=2)
         for y in range(0, HEIGHT, 40 + (digest % 80)):
@@ -618,7 +736,6 @@ def apply_dual_corner_glow(
     accent1_rgb: tuple[int, int, int],
     accent2_rgb: tuple[int, int, int],
 ) -> Image.Image:
-    """Adds subtle luxury dual-tone ambient glows in opposite corners for VS slides."""
     glow = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
     for r in range(520, 40, -40):
@@ -629,6 +746,7 @@ def apply_dual_corner_glow(
 
 
 def render_gradient_bg(base_rgb, accent_rgb, seed) -> Image.Image:
+    """Rich studio gradient + soft glowing orb fallback (matches live_promo_drafts)."""
     base = Image.new("RGB", (WIDTH, HEIGHT), base_rgb)
     draw = ImageDraw.Draw(base)
     br, bg, bb = base_rgb
@@ -636,7 +754,7 @@ def render_gradient_bg(base_rgb, accent_rgb, seed) -> Image.Image:
     center = 0.30 + (seed % 5) * 0.10
     for y in range(HEIGHT):
         ratio = y / HEIGHT
-        glow = max(0.0, 1.0 - abs(ratio - center) * 1.8)
+        glow = max(0.0, 1.0 - abs(ratio - center) * 1.5)
         draw.line(
             [(0, y), (WIDTH, y)],
             fill=(
@@ -645,7 +763,47 @@ def render_gradient_bg(base_rgb, accent_rgb, seed) -> Image.Image:
                 min(255, int(bb + b * 0.32 * glow)),
             ),
         )
-    return base.convert("RGBA")
+    orb = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
+    od = ImageDraw.Draw(orb)
+    od.ellipse([WIDTH // 2 - 420, 260, WIDTH // 2 + 420, 1100], fill=accent_rgb + (60,))
+    orb = orb.filter(ImageFilter.GaussianBlur(120))
+    return Image.alpha_composite(base.convert("RGBA"), orb)
+
+
+def generate_lively_background(safe_prompt: str, out_path: Path, base_rgb, accent_rgb, seed: int) -> Image.Image:
+    """Generates lively 9:16 backgrounds: Gemini (Nano Banana) -> Pollinations.ai (cropped & no logo) -> Studio Orb."""
+    # 1. Primary: Gemini API (Nano Banana)
+    try:
+        resp = client.models.generate_content(
+            model="gemini-nano-banana-3",
+            contents=safe_prompt,
+            config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
+        )
+        for part in resp.candidates[0].content.parts:
+            if part.inline_data and part.inline_data.data:
+                out_path.write_bytes(part.inline_data.data)
+                print(f"Generated Gemini (Nano Banana) background for slide {seed}")
+                return Image.open(out_path).convert("RGBA").resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+        raise ValueError("No image data returned by Gemini")
+    except Exception as e:
+        print(f"[WARNING] Gemini image failed ({type(e).__name__}: {e}). Trying Pollinations.ai...")
+
+    # 2. Automatic backup: Free Pollinations.ai (with &nologo=true and bottom 10% crop)
+    try:
+        encoded = quote(safe_prompt)
+        url = f"https://image.pollinations.ai/prompt/{encoded}?width=432&height=768&nologo=true"
+        r = requests.get(url, timeout=90)
+        r.raise_for_status()
+        out_path.write_bytes(r.content)
+        print(f"Generated Pollinations.ai background for slide {seed}")
+        img = Image.open(out_path).convert("RGBA")
+        img = img.crop((0, 0, img.width, int(img.height * 0.90)))
+        return img.resize((WIDTH, HEIGHT), Image.Resampling.LANCZOS)
+    except Exception as e:
+        print(f"[WARNING] Pollinations.ai failed ({type(e).__name__}: {e}). Using studio orb fallback.")
+
+    # 3. Last-resort studio orb gradient fallback
+    return render_gradient_bg(base_rgb, accent_rgb, seed)
 
 
 def load_fonts():
@@ -704,28 +862,19 @@ def build_slide_image(
     bars = slide_data.get("bars") or []
 
     img_path = OUT_DIR / f"slide_{idx:02d}.png"
+    bg_raw_path = OUT_DIR / f"bg_{idx:02d}.png"
 
     safe_prompt = (
         f"{slide_data['image_prompt']}. {cfg['bg_style']}. "
-        "Vertical 9:16 ultra clean artistic luxury editorial background, "
-        "NO yellow, NO orange, NO pink, NO people, NO human faces, NO silhouettes, "
-        "NO text, NO letters, NO numbers, NO logos, NO watermarks."
+        "Vertical 9:16 ultra clean artistic luxury editorial background, shallow depth of field, "
+        "lively cinematic ambient lighting, NO yellow, NO orange, NO pink, NO people, NO human faces, "
+        "NO silhouettes, NO text, NO letters, NO numbers, NO logos, NO watermarks."
     )
 
-    try:
-        img_resp = client.models.generate_images(
-            model="imagen-3.0-generate-002",
-            prompt=safe_prompt,
-            config=types.GenerateImagesConfig(number_of_images=1, aspect_ratio="9:16"),
-        )
-        img_path.write_bytes(img_resp.generated_images[0].image.image_bytes)
-        img = Image.open(img_path).convert("RGBA").resize((WIDTH, HEIGHT))
-    except Exception:
-        img = render_gradient_bg(base_rgb, accent_rgb, idx)
+    img = generate_lively_background(safe_prompt, bg_raw_path, base_rgb, accent_rgb, idx)
 
-    # 68% dark readability overlay + glow + unique texture
-    scrim = Image.new("RGBA", (WIDTH, HEIGHT), base_rgb + (176,))
-    img = Image.alpha_composite(img, scrim)
+    # Dynamic gradient scrim (keeps background vibrant and visible like live_promo_drafts)
+    img = apply_gradient_scrim(img, base_rgb, max_alpha=148)
     if layout == "diagonal_vs_split" or is_this_or_that:
         img = apply_dual_corner_glow(img, accent_rgb, alt_accent_rgb)
     else:
@@ -808,7 +957,7 @@ def build_slide_image(
         img.convert("RGB").save(img_path, format="PNG")
         return img_path
 
-    # --- DEDICATED SLIDE 7: CLOSING ("THANKS FOR WATCHING" + "FOLLOW FOR MORE") ---
+    # --- DEDICATED SLIDE 7: CLOSING ---
     if layout == "closing_cta":
         close_text = "THANKS FOR\nWATCHING"
         close_y = int(HEIGHT * 0.36)
@@ -840,7 +989,7 @@ def build_slide_image(
         img.convert("RGB").save(img_path, format="PNG")
         return img_path
 
-    # --- CONTENT SLIDES (2-6): BOLD HEADLINE + ACCENT UNDERLINE ---
+    # --- CONTENT SLIDES (2-6) ---
     head_y = pill_y + 96
     head_font = fonts["hero_xl"] if layout == "editorial_spotlight_list" else fonts["head"]
     wrapped_head = "\n".join(textwrap.wrap(headline.upper(), width=12 if layout == "editorial_spotlight_list" else 14))
@@ -853,16 +1002,14 @@ def build_slide_image(
     card_top = bar_y + 40
     wrapped_sub = "\n".join(textwrap.wrap(subtext, width=32))
 
-    # --- CATEGORY & CROSS-TOPIC LAYOUT FAMILIES ---
     if layout == "artist_songs_list":
-        # Clean unordered list of 5 top songs (no numbers, no rankings, no tagline)
         songs = bars[:5] if bars else [{"label": headline}]
         row_h = 98
         card_bottom = min(card_top + 48 + len(songs) * row_h, HEIGHT - SAFE_BOTTOM - 80)
         draw.rounded_rectangle(
             [SAFE_X, card_top, WIDTH - SAFE_X, card_bottom],
             radius=28,
-            fill=card_rgb + (226,),
+            fill=card_rgb + (215,),
             outline=accent_rgb + (185,),
             width=2,
         )
@@ -909,74 +1056,32 @@ def build_slide_image(
         split_h = 560
         split_bottom = min(card_top + split_h, HEIGHT - SAFE_BOTTOM - 125)
 
-        draw.rounded_rectangle(
-            [SAFE_X - 4, card_top - 4, WIDTH - SAFE_X + 4, split_bottom + 4],
-            radius=30,
-            fill=(255, 255, 255, 10),
-        )
-        draw.polygon(
-            [(SAFE_X, card_top), (WIDTH - SAFE_X, card_top), (SAFE_X, split_bottom)],
-            fill=accent_rgb + (46,),
-        )
-        draw.polygon(
-            [(WIDTH - SAFE_X, card_top), (WIDTH - SAFE_X, split_bottom), (SAFE_X, split_bottom)],
-            fill=alt_accent_rgb + (50,),
-        )
+        draw.rounded_rectangle([SAFE_X - 4, card_top - 4, WIDTH - SAFE_X + 4, split_bottom + 4], radius=30, fill=(255, 255, 255, 10))
+        draw.polygon([(SAFE_X, card_top), (WIDTH - SAFE_X, card_top), (SAFE_X, split_bottom)], fill=accent_rgb + (46,))
+        draw.polygon([(WIDTH - SAFE_X, card_top), (WIDTH - SAFE_X, split_bottom), (SAFE_X, split_bottom)], fill=alt_accent_rgb + (50,))
         draw.line([(SAFE_X, split_bottom), (WIDTH - SAFE_X, card_top)], fill=(255, 255, 255, 215), width=5)
-        draw.rounded_rectangle(
-            [SAFE_X, card_top, WIDTH - SAFE_X, split_bottom],
-            radius=28,
-            outline=accent_rgb + (195,),
-            width=2,
-        )
+        draw.rounded_rectangle([SAFE_X, card_top, WIDTH - SAFE_X, split_bottom], radius=28, outline=accent_rgb + (195,), width=2)
 
         left_lbl = str(bars[0]["label"])[:18].upper() if len(bars) >= 1 else "PLAYER ONE"
         left_val = str(bars[0]["value"])[:14].upper() if len(bars) >= 1 else (hero_stat or "STAR")
         right_lbl = str(bars[1]["label"])[:18].upper() if len(bars) >= 2 else "PLAYER TWO"
         right_val = str(bars[1]["value"])[:14].upper() if len(bars) >= 2 else "STAR"
 
-        draw.rounded_rectangle(
-            [SAFE_X + 34, card_top + 34, SAFE_X + 190, card_top + 76],
-            radius=21,
-            fill=card_rgb + (235,),
-            outline=accent_rgb + (220,),
-            width=2,
-        )
+        draw.rounded_rectangle([SAFE_X + 34, card_top + 34, SAFE_X + 190, card_top + 76], radius=21, fill=card_rgb + (235,), outline=accent_rgb + (220,), width=2)
         draw.text((SAFE_X + 112, card_top + 55), "PLAYER A", fill=accent_rgb + (255,), font=fonts["badge"], anchor="mm")
-        draw.multiline_text(
-            (SAFE_X + 36, card_top + 96),
-            "\n".join(textwrap.wrap(left_lbl, width=14)),
-            fill=(255, 255, 255),
-            font=fonts["vs_name"],
-            spacing=6,
-        )
+        draw.multiline_text((SAFE_X + 36, card_top + 96), "\n".join(textwrap.wrap(left_lbl, width=14)), fill=(255, 255, 255), font=fonts["vs_name"], spacing=6)
         draw.text((SAFE_X + 36, card_top + 204), left_val, fill=accent_rgb + (255,), font=fonts["vs_stat"], anchor="lm")
 
-        draw.rounded_rectangle(
-            [WIDTH - SAFE_X - 190, split_bottom - 76, WIDTH - SAFE_X - 34, split_bottom - 34],
-            radius=21,
-            fill=card_rgb + (235,),
-            outline=alt_accent_rgb + (220,),
-            width=2,
-        )
+        draw.rounded_rectangle([WIDTH - SAFE_X - 190, split_bottom - 76, WIDTH - SAFE_X - 34, split_bottom - 34], radius=21, fill=card_rgb + (235,), outline=alt_accent_rgb + (220,), width=2)
         draw.text((WIDTH - SAFE_X - 112, split_bottom - 55), "PLAYER B", fill=alt_accent_rgb + (255,), font=fonts["badge"], anchor="mm")
         draw.text((WIDTH - SAFE_X - 36, split_bottom - 204), right_val, fill=alt_accent_rgb + (255,), font=fonts["vs_stat"], anchor="rm")
-        draw.multiline_text(
-            (WIDTH - SAFE_X - 36, split_bottom - 170),
-            "\n".join(textwrap.wrap(right_lbl, width=14)),
-            fill=(255, 255, 255),
-            font=fonts["vs_name"],
-            spacing=6,
-            anchor="ra",
-            align="right",
-        )
+        draw.multiline_text((WIDTH - SAFE_X - 36, split_bottom - 170), "\n".join(textwrap.wrap(right_lbl, width=14)), fill=(255, 255, 255), font=fonts["vs_name"], spacing=6, anchor="ra", align="right")
 
         cx, cy = WIDTH // 2, (card_top + split_bottom) // 2
         draw.ellipse([cx - 82, cy - 82, cx + 82, cy + 82], fill=(255, 255, 255, 26))
         draw.ellipse([cx - 68, cy - 68, cx + 68, cy + 68], fill=card_rgb + (250,), outline=(255, 255, 255, 245), width=3)
         draw.ellipse([cx - 58, cy - 58, cx + 58, cy + 58], outline=accent_rgb + (180,), width=2)
         draw.text((cx, cy), "VS", fill=accent2_rgb + (255,), font=fonts["vs"], anchor="mm")
-
         sub_y = split_bottom + 40
 
     elif layout == "weekend_scoreboard":
@@ -991,20 +1096,10 @@ def build_slide_image(
             else:
                 home, away = raw_lbl, ""
 
-            draw.rounded_rectangle(
-                [SAFE_X, row_y, WIDTH - SAFE_X, row_y + row_h],
-                radius=14,
-                fill=card_rgb + (222,),
-                outline=accent_rgb + (130,),
-                width=2,
-            )
+            draw.rounded_rectangle([SAFE_X, row_y, WIDTH - SAFE_X, row_y + row_h], radius=14, fill=card_rgb + (215,), outline=accent_rgb + (130,), width=2)
             box_w = 152
             cx = WIDTH // 2
-            draw.rounded_rectangle(
-                [cx - box_w // 2, row_y + 12, cx + box_w // 2, row_y + row_h - 12],
-                radius=10,
-                fill=accent_rgb + (235,),
-            )
+            draw.rounded_rectangle([cx - box_w // 2, row_y + 12, cx + box_w // 2, row_y + row_h - 12], radius=10, fill=accent_rgb + (235,))
             draw.text((cx, row_y + row_h // 2), val, fill=base_rgb + (255,), font=fonts["label"], anchor="mm")
             if away:
                 draw.text((cx - box_w // 2 - 20, row_y + row_h // 2), home[:10], fill=(255, 255, 255), font=fonts["label"], anchor="rm")
@@ -1018,13 +1113,7 @@ def build_slide_image(
         items = bars[:5] if bars else [{"label": headline, "value": hero_stat}]
         row_h = 84
         card_bottom = min(card_top + 28 + len(items) * row_h, HEIGHT - SAFE_BOTTOM - 125)
-        draw.rounded_rectangle(
-            [SAFE_X, card_top, WIDTH - SAFE_X, card_bottom],
-            radius=24,
-            fill=card_rgb + (224,),
-            outline=accent_rgb + (185,),
-            width=2,
-        )
+        draw.rounded_rectangle([SAFE_X, card_top, WIDTH - SAFE_X, card_bottom], radius=24, fill=card_rgb + (215,), outline=accent_rgb + (185,), width=2)
         for b_i, item in enumerate(items):
             ry = card_top + 20 + b_i * row_h
             draw.text((SAFE_X + 34, ry + 36), f"{b_i + 1}.", fill=accent_rgb + (255,), font=fonts["label"], anchor="lm")
@@ -1037,22 +1126,10 @@ def build_slide_image(
     elif layout == "glass_release_chart":
         items = bars[:5] if bars else [{"label": headline, "value": hero_stat}]
         frame_bottom = min(card_top + 36 + len(items) * 90, HEIGHT - SAFE_BOTTOM - 120)
-        draw.rounded_rectangle(
-            [SAFE_X - 10, card_top - 10, WIDTH - SAFE_X + 10, frame_bottom + 10],
-            radius=30,
-            fill=(255, 255, 255, 10),
-            outline=accent_rgb + (155,),
-            width=2,
-        )
+        draw.rounded_rectangle([SAFE_X - 10, card_top - 10, WIDTH - SAFE_X + 10, frame_bottom + 10], radius=30, fill=(255, 255, 255, 10), outline=accent_rgb + (155,), width=2)
         ry = card_top + 12
         for item in items:
-            draw.rounded_rectangle(
-                [SAFE_X + 12, ry, WIDTH - SAFE_X - 12, ry + 72],
-                radius=36,
-                fill=card_rgb + (232,),
-                outline=(255, 255, 255, 45),
-                width=1,
-            )
+            draw.rounded_rectangle([SAFE_X + 12, ry, WIDTH - SAFE_X - 12, ry + 72], radius=36, fill=card_rgb + (225,), outline=(255, 255, 255, 45), width=1)
             draw.text((SAFE_X + 44, ry + 36), str(item.get("label", ""))[:20].upper(), fill=(255, 255, 255), font=fonts["label"], anchor="lm")
             draw.text((WIDTH - SAFE_X - 44, ry + 36), str(item.get("value", ""))[:9].upper(), fill=accent_rgb + (255,), font=fonts["label"], anchor="rm")
             ry += 88
@@ -1060,23 +1137,15 @@ def build_slide_image(
 
     elif layout in ("scoreboard_bars", "equalizer_bars", "pulse_bars") and len(bars) >= 2:
         card_bottom = min(card_top + 460, HEIGHT - SAFE_BOTTOM - 120)
-        draw.rounded_rectangle(
-            [SAFE_X, card_top, WIDTH - SAFE_X, card_bottom],
-            radius=28 if layout != "scoreboard_bars" else 16,
-            fill=card_rgb + (218,),
-            outline=accent_rgb + (175,),
-            width=2,
-        )
+        draw.rounded_rectangle([SAFE_X, card_top, WIDTH - SAFE_X, card_bottom], radius=28 if layout != "scoreboard_bars" else 16, fill=card_rgb + (210,), outline=accent_rgb + (175,), width=2)
         row_h = (card_bottom - card_top - 60) // len(bars[:3])
         for b_i, item in enumerate(bars[:3]):
             ry = card_top + 40 + b_i * row_h
             lbl = f"{b_i + 1}. {str(item.get('label', ''))[:16].upper()}"
             val = str(item.get("value", ""))[:10].upper()
             pct = max(20, min(100, int(item.get("percent", 75))))
-
             draw.text((SAFE_X + 36, ry), lbl, fill=(255, 255, 255), font=fonts["label"], anchor="lm")
             draw.text((WIDTH - SAFE_X - 36, ry), val, fill=accent_rgb + (255,), font=fonts["label"], anchor="rm")
-
             track_y = ry + 32
             track_w = CONTENT_W - 72
             fill_w = int(track_w * (pct / 100.0))
@@ -1101,13 +1170,7 @@ def build_slide_image(
         points = bars[:3] if len(bars) >= 2 else [{"label": headline, "value": hero_stat}]
         for b_i, item in enumerate(points):
             rad = 10 if layout == "fixture_list" else 24
-            draw.rounded_rectangle(
-                [SAFE_X, row_y, WIDTH - SAFE_X, row_y + 120],
-                radius=rad,
-                fill=card_rgb + (214,),
-                outline=accent_rgb + (120 if layout == "rhythm_list" else 55,),
-                width=2,
-            )
+            draw.rounded_rectangle([SAFE_X, row_y, WIDTH - SAFE_X, row_y + 120], radius=rad, fill=card_rgb + (210,), outline=accent_rgb + (120 if layout == "rhythm_list" else 55,), width=2)
             if layout == "fixture_list":
                 draw.rectangle([SAFE_X, row_y, SAFE_X + 10, row_y + 120], fill=accent_rgb + (255,))
             tag = f"#{b_i + 1}" if layout == "chart_countdown" else f"0{b_i + 1}"
@@ -1126,26 +1189,19 @@ def build_slide_image(
         right_val = str(bars[1]["value"]) if len(bars) >= 2 else "STAT"
         right_lbl = str(bars[1]["label"])[:14].upper() if len(bars) >= 2 else "RANK"
 
-        draw.rounded_rectangle([SAFE_X, card_top, SAFE_X + box_w, card_top + card_h], radius=rad, fill=card_rgb + (220,), outline=accent_rgb + (185,), width=2)
+        draw.rounded_rectangle([SAFE_X, card_top, SAFE_X + box_w, card_top + card_h], radius=rad, fill=card_rgb + (215,), outline=accent_rgb + (185,), width=2)
         draw.text((SAFE_X + box_w // 2, card_top + 115), left_val.upper(), fill=accent_rgb + (255,), font=fonts["num"], anchor="mm")
         draw.text((SAFE_X + box_w // 2, card_top + 210), left_lbl, fill=accent2_rgb + (220,), font=fonts["badge"], anchor="mm")
 
         rx = SAFE_X + box_w + 28
-        draw.rounded_rectangle([rx, card_top, rx + box_w, card_top + card_h], radius=rad, fill=card_rgb + (220,), outline=(255, 255, 255, 70), width=2)
+        draw.rounded_rectangle([rx, card_top, rx + box_w, card_top + card_h], radius=rad, fill=card_rgb + (215,), outline=(255, 255, 255, 70), width=2)
         draw.text((rx + box_w // 2, card_top + 115), right_val.upper(), fill=(255, 255, 255), font=fonts["num"], anchor="mm")
         draw.text((rx + box_w // 2, card_top + 210), right_lbl, fill=accent2_rgb + (220,), font=fonts["badge"], anchor="mm")
-
         sub_y = card_top + card_h + 52
 
-    else:  # record_spotlight / vinyl_spotlight / stage_spotlight (also used for trivia letters & answers)
+    else:
         card_h = 340
-        draw.rounded_rectangle(
-            [SAFE_X, card_top, WIDTH - SAFE_X, card_top + card_h],
-            radius=30,
-            fill=card_rgb + (218,),
-            outline=accent_rgb + (200,),
-            width=2,
-        )
+        draw.rounded_rectangle([SAFE_X, card_top, WIDTH - SAFE_X, card_top + card_h], radius=30, fill=card_rgb + (210,), outline=accent_rgb + (200,), width=2)
         if layout == "vinyl_spotlight":
             cx, cy = WIDTH // 2, card_top + card_h // 2
             for ring in (120, 140, 160):
@@ -1154,16 +1210,9 @@ def build_slide_image(
             draw.line([(SAFE_X + 60, card_top + 36), (WIDTH - SAFE_X - 60, card_top + 36)], fill=accent_rgb + (180,), width=4)
             draw.line([(SAFE_X + 60, card_top + card_h - 36), (WIDTH - SAFE_X - 60, card_top + card_h - 36)], fill=accent_rgb + (180,), width=4)
         hero_font = fonts["hero"] if len(hero_stat) <= 8 else fonts["num"]
-        draw.text(
-            (WIDTH // 2, card_top + card_h // 2),
-            (hero_stat or "FACT").upper(),
-            fill=accent_rgb + (255,),
-            font=hero_font,
-            anchor="mm",
-        )
+        draw.text((WIDTH // 2, card_top + card_h // 2), (hero_stat or "FACT").upper(), fill=accent_rgb + (255,), font=hero_font, anchor="mm")
         sub_y = card_top + card_h + 52
 
-    # --- CLEAN SUPPORTING LINE (NO SOURCE ATTRIBUTION, OMITTED FOR artists_to_listen) ---
     if sub_y is not None and wrapped_sub.strip():
         draw.multiline_text((SAFE_X, min(sub_y, HEIGHT - SAFE_BOTTOM - 115)), wrapped_sub, fill=accent2_rgb, font=fonts["sub"], spacing=12)
 
@@ -1179,9 +1228,7 @@ def pick_audio_track() -> Path | None:
 
 
 def compile_video(slides: list[Path], durations: list[int], out_mp4: Path) -> Path:
-    """Renders slide 1 at 3s and slides 2-7 at 5s each with Ken Burns zoom and 0.25s xfade."""
     xfade_styles = ["slideleft", "fadeblack", "wipeleft", "smoothleft"]
-
     inputs = []
     filter_parts = []
 
@@ -1253,7 +1300,6 @@ def send_to_webhook(video_path: Path, plan: dict):
 
     clean_keywords = [kw.lstrip("#").strip() for kw in plan.get("keywords", []) if kw.strip()]
     keywords_str = ", ".join(clean_keywords)
-    # Main caption, empty paragraph, then keywords
     full_caption = f"{caption}\n\n{keywords_str}" if keywords_str else caption
 
     video_url = upload_to_catbox(video_path)
@@ -1275,6 +1321,7 @@ def send_to_webhook(video_path: Path, plan: dict):
 
 
 if __name__ == "__main__":
+    history = load_history()
     category, is_weekend_results, is_this_or_that, music_mode = pick_category()
     mode_tag = ""
     if is_weekend_results:
@@ -1285,12 +1332,14 @@ if __name__ == "__main__":
         mode_tag = f" [{music_mode.upper()}]"
     print(f"[{NOW_WAT.isoformat()}] Selected category: {category}{mode_tag}")
 
-    plan = generate_verified_plan(
+    plan, history = generate_verified_plan(
         category,
+        history,
         is_weekend_results=is_weekend_results,
         is_this_or_that=is_this_or_that,
         music_mode=music_mode,
     )
+    save_history(history)
     print(f"Verified topic: {plan['topic']}")
 
     themes = THEMES.copy()
