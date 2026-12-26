@@ -16,7 +16,11 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 # ---------- CONFIG ----------
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
-YT_WEBHOOK_URL = os.environ.get("YT_WEBHOOK_URL" or os.environ["POST_WEBHOOK_URL"])
+YT_WEBHOOK_URL = (
+    os.environ.get("YT_WEBHOOK_URL")
+    or os.environ.get("POST_WEBHOOK_URL")
+    or ""
+).strip()
 
 OUT_DIR = Path("output_yt_long")
 OUT_DIR.mkdir(exist_ok=True)
@@ -461,6 +465,8 @@ def send_to_webhook(video_path: Path, plan: dict):
         "keywords": keywords,
         "video_url": video_url,
     }
+    if not YT_WEBHOOK_URL:
+        raise ValueError("Missing webhook URL: neither YT_WEBHOOK_URL nor POST_WEBHOOK_URL is set.")
     resp = requests.post(YT_WEBHOOK_URL, json=payload, timeout=60)
     resp.raise_for_status()
     print(f"Sent 1:30 YouTube video ({resp.status_code}): {payload['title']}")
