@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 # ---------- CONFIG ----------
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
-YT_WEBHOOK_URL = os.environ.get("YT_WEBHOOK_URL", os.environ["POST_WEBHOOK_URL"])
+YT_WEBHOOK_URL = os.environ.get("YT_WEBHOOK_URL" or os.environ["POST_WEBHOOK_URL"])
 
 OUT_DIR = Path("output_yt_long")
 OUT_DIR.mkdir(exist_ok=True)
