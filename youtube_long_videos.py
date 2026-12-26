@@ -445,7 +445,7 @@ def upload_release_asset(file_path: Path) -> str:
     return f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/yt-latest/{file_path.name}"
 
 
-def send_to_webhook(video_path: Path, plan: dict mode: str):
+def send_to_webhook(video_path: Path, plan: dict, mode: str):
     hashtags, keywords = enforce_tag_limits(
         plan.get("hashtags", []),
         plan.get("keywords", []),
@@ -454,7 +454,7 @@ def send_to_webhook(video_path: Path, plan: dict mode: str):
     full_description = f"{plan.get('description', '').strip()}\n\n{hashtag_str}".strip()
     video_url = upload_release_asset(video_path)
 
-  category_id = "24" if mode == "afrobeats_trivia" else "17"  # 24=Entertainment, 17=Sports
+    category_id = "24" if mode == "afrobeats_trivia" else "17"  # 24=Entertainment, 17=Sports
 
     payload = {
         "format": "youtube_long_16x9",
@@ -492,4 +492,4 @@ if __name__ == "__main__":
     slides = [build_slide_16x9(s, i + 1, theme, label_map[mode]) for i, s in enumerate(plan["slides"])]
     out_mp4 = OUT_DIR / "final_youtube_1m30.mp4"
     compile_video_90s(slides, out_mp4)
-    send_to_webhook(out_mp4, plan)
+    send_to_webhook(out_mp4, plan, mode)
