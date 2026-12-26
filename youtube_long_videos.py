@@ -445,7 +445,7 @@ def upload_release_asset(file_path: Path) -> str:
     return f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/yt-latest/{file_path.name}"
 
 
-def send_to_webhook(video_path: Path, plan: dict):
+def send_to_webhook(video_path: Path, plan: dict mode: str):
     hashtags, keywords = enforce_tag_limits(
         plan.get("hashtags", []),
         plan.get("keywords", []),
@@ -454,9 +454,12 @@ def send_to_webhook(video_path: Path, plan: dict):
     full_description = f"{plan.get('description', '').strip()}\n\n{hashtag_str}".strip()
     video_url = upload_release_asset(video_path)
 
+  category_id = "24" if mode == "afrobeats_trivia" else "17"  # 24=Entertainment, 17=Sports
+
     payload = {
         "format": "youtube_long_16x9",
         "duration": "01:30",
+        "category_id": category_id,
         "topic": plan.get("topic", ""),
         "title": plan.get("title", "")[:95],
         "caption": plan.get("caption", ""),
